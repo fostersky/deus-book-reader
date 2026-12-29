@@ -20,5 +20,13 @@ await r.goto('http://127.0.0.1:8203/app/index.html'); await r.waitForFunction(()
 console.log('on the bottom, says:', JSON.stringify(await r.evaluate(() => app.below.said)), 'shows', await r.evaluate(() => [document.body.classList.contains('reading') ? 'a book' : 'the shelf', app.lib.books.length + ' books']));
 await r.click('#lib-swap'); await r.waitForTimeout(200); console.log('button there:', await r.evaluate(() => [document.querySelector('#lib-swap').getAttribute('aria-label'), 'moves', window.swaps, 'dialog', !document.querySelector('#dialog').hidden]));
 await r.screenshot({ path: '/tmp/h4.png' });
-fs.writeFileSync('/tmp/shots.txt', [0, 1, 2, 3, 4].map(i => `/tmp/h${i}.png`).join('\n') + '\n');
+// the Settings screen
+const photo = fs.readFileSync(process.env.PHOTO || '/tmp/pics/wide.jpg').toString('base64');
+await r.evaluate(async b64 => { const id = app.lib.books.find(b => /Orthodoxy/.test(b.meta.title)).id; await fetch(`/dev/photo?id=${id}`, { method: 'POST', body: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }); deus.on({ type: 'photo', id, ok: true }); }, photo); await r.waitForTimeout(1500);
+await r.locator('#s-list button', { hasText: 'Bottom' }).first().tap(); await r.locator('.cloths button', { hasText: 'Oxblood' }).tap(); await r.waitForTimeout(1300); await r.screenshot({ path: '/tmp/h5.png' });
+await r.locator('#s-pages').tap(); await r.waitForFunction(() => app.studio.sample && document.querySelector('.words')); await r.waitForTimeout(800); const was = await r.locator('.words b').textContent();
+await r.locator('.words .big').tap(); await r.locator('.words .big').tap(); await r.waitForTimeout(700); console.log('settings:', was, 'then', await r.locator('.words b').textContent(), JSON.stringify(await r.evaluate(() => app.lib.books.find(b => /Orthodoxy/.test(b.meta.title)).meta.look))); await r.screenshot({ path: '/tmp/h6.png' });
+await r.evaluate(() => { const c = [...document.querySelectorAll('#s-list button')].find(b => b.textContent === 'Back to the standard page'); c.click(); }); await r.waitForTimeout(500); await r.locator('#s-book').tap(); await r.waitForTimeout(500); await r.evaluate(() => { [...document.querySelectorAll('#s-list button')].find(b => b.textContent === 'Back to how it came').click(); }); await r.waitForTimeout(1000); await r.locator('#s-close').tap();
+console.log('errors in all:', bad.length);
+fs.writeFileSync('/tmp/shots.txt', [0, 1, 2, 3, 4, 5, 6].map(i => `/tmp/h${i}.png`).join('\n') + '\n');
 await b.close();

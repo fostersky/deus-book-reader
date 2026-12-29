@@ -72,18 +72,70 @@ function wrap(x, text, max) {
   return lines;
 }
 
-/** For a book without a cover picture: black cloth, title in spaced cream capitals. */
-export async function letteredCover(w, h, title, author) {
-  await Promise.all([document.fonts.load('40px "Deus Fell"'), document.fonts.load('italic 40px "Deus Fell"')]);
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const x = c.getContext('2d', { alpha: false });
+/** The cloths a book can be bound in. */
+export const CLOTHS = {
+  black: { name: 'Black', c: [43, 32, 24] },
+  oxblood: { name: 'Oxblood', c: [112, 24, 28] },
+  rust: { name: 'Rust', c: [150, 68, 34] },
+  bone: { name: 'Bone', c: [221, 207, 178], light: true },
+  forest: { name: 'Forest', c: [30, 78, 56] },
+  navy: { name: 'Navy', c: [30, 50, 98] },
+  plum: { name: 'Plum', c: [84, 36, 80] },
+  slate: { name: 'Slate', c: [78, 88, 98] },
+  gold: { name: 'Gold', c: [186, 142, 62], light: true },
+};
+/** The colours a title can be stamped in. */
+export const INKS = {
+  cream: { name: 'Cream', c: [234, 223, 198] },
+  white: { name: 'White', c: [255, 255, 255] },
+  gold: { name: 'Gold', c: [226, 184, 100] },
+  black: { name: 'Black', c: [21, 15, 10], dark: true },
+};
+
+let weave = null;
+function weaveTile() {
+  if (weave) return weave;
+  const n = 6, c = document.createElement('canvas');
+  c.width = c.height = n;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(255,255,255,.055)'; x.fillRect(0, 0, 3, 1.4); x.fillRect(3, 3, 3, 1.4);
+  x.fillStyle = 'rgba(0,0,0,.13)'; x.fillRect(0, 1.6, 3, 1.2); x.fillRect(3, 4.6, 3, 1.2); x.fillRect(2.6, 0, .8, 6);
+  return (weave = c);
+}
+
+/** Bookcloth, lit from above. */
+export function drawCloth(x, w, h, key = 'black') {
+  const { c } = CLOTHS[key] || CLOTHS.black, black = key === 'black' || !CLOTHS[key];
   const g = x.createRadialGradient(w / 2, h * 0.1, 0, w / 2, h * 0.1, h * 0.95);
-  g.addColorStop(0, '#2b2018'); g.addColorStop(0.5, '#120d09'); g.addColorStop(1, '#040302');
+  if (black) { g.addColorStop(0, '#2b2018'); g.addColorStop(0.5, '#120d09'); g.addColorStop(1, '#040302'); } else {
+    g.addColorStop(0, css(mix(c, [255, 238, 208], 0.14))); g.addColorStop(0.45, css(c)); g.addColorStop(1, css(mix(c, [8, 5, 3], 0.52)));
+  }
   x.fillStyle = g; x.fillRect(0, 0, w, h);
+  if (!black) { x.fillStyle = x.createPattern(weaveTile(), 'repeat'); x.fillRect(0, 0, w, h); }
+}
+
+/** A strip of cloth over the spine, as on a quarter-bound book. */
+export function drawSpine(x, w, h, key) {
+  const s = Math.round(w * 0.075);
+  x.save();
+  x.beginPath(); x.rect(0, 0, s, h); x.clip();
+  drawCloth(x, w, h, key);
+  x.restore();
+  const g = x.createLinearGradient(s, 0, s + w * 0.014, 0);
+  g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(s, 0, w * 0.014, h);
+}
+
+/**
+ * Title and author in spaced capitals, sized to fit.
+ * @param place 'top' | 'middle' | 'bottom', where the title goes; the author's name stands at the foot
+ * @param over  true when they are printed over a picture and need setting off from it
+ */
+export function drawLetters(x, w, h, title, author, { place = 'middle', ink = 'cream', over = false } = {}) {
+  const { c, dark } = INKS[ink] || INKS.cream, u = Math.min(w, h * 0.68);
+  x.save();
   x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-  const u = Math.min(w, h * 0.68);
-  x.fillStyle = '#eadfc6';
+  if (over) { x.shadowColor = dark ? 'rgba(255,248,232,.7)' : 'rgba(0,0,0,.75)'; x.shadowBlur = u * 0.035; }
   let size = u * 0.115, lines = [];
   const words = title.toUpperCase();
   for (; size > u * 0.045; size *= 0.92) {
@@ -92,28 +144,53 @@ export async function letteredCover(w, h, title, author) {
     lines = wrap(x, words, u * 0.82);
     if (lines.length <= 5 && lines.every(l => x.measureText(l).width <= u * 0.84)) break;
   }
-  const step = size * 1.32;
-  let y = h * 0.4 - (lines.length - 1) * step / 2;
-  for (const l of lines) { x.fillText(l, w / 2 + size * 0.08, y); y += step; }
+  const step = size * 1.32, tall = (lines.length - 1) * step;
+  let y = place === 'top' ? h * 0.085 + size * 0.8 : place === 'bottom' ? h * (author ? 0.8 : 0.9) - tall : h * 0.4 - tall / 2;
+  x.fillStyle = css(c);
+  const print = (t, cx, cy) => { x.fillText(t, cx, cy); if (over) x.fillText(t, cx, cy); }; // twice, for a firmer edge against the picture
+  for (const l of lines) { print(l, w / 2 + size * 0.08, y); y += step; }
   if (author) {
     const a = u * 0.05;
     x.font = `${a}px "Deus Fell"`;
     if ('letterSpacing' in x) x.letterSpacing = `${a * 0.14}px`;
-    x.fillStyle = '#b8aa8c';
-    const al = wrap(x, author.toUpperCase(), u * 0.8).slice(0, 3);
-    al.forEach((l, i) => x.fillText(l, w / 2, h * 0.88 - (al.length - 1 - i) * a * 1.35));
+    x.fillStyle = over ? css(c) : css(dark ? mix(c, [150, 130, 100], 0.25) : mix(c, [120, 104, 74], 0.42));
+    const al = wrap(x, author.toUpperCase(), u * 0.8).slice(0, 3), foot = place === 'bottom' ? 0.91 : 0.88;
+    al.forEach((l, i) => print(l, w / 2, h * foot - (al.length - 1 - i) * a * 1.35));
   }
+  x.restore();
   if ('letterSpacing' in x) x.letterSpacing = '0px';
-  return c;
 }
 
-/** The front board, with the cover picture carried out to the edges and a hinge by the spine. */
-export async function frontBoard(w, h, img, title, author) {
+/** The typeface that covers are lettered in has to be there before anything is drawn. */
+export const lettersReady = text => Promise.all([document.fonts.load('40px "Deus Fell"', text || 'A'), document.fonts.load('italic 40px "Deus Fell"')]);
+
+/** For a book without a cover picture: cloth, with the title stamped on it. */
+export async function letteredCover(w, h, title, author, look = {}) {
+  await lettersReady(`${title}${author || ''}`.toUpperCase());
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const x = c.getContext('2d', { alpha: false });
-  if (!img) x.drawImage(await letteredCover(w, h, title, author), 0, 0);
-  else {
+  drawCloth(x, w, h, look.cloth);
+  if (look.words !== 'none') drawLetters(x, w, h, title, author, { place: look.words, ink: look.ink });
+  return c;
+}
+
+/** The front board, with the cover picture carried out to the edges and a hinge by the spine. look: see jacket.js */
+export async function frontBoard(w, h, img, title, author, look = {}) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d', { alpha: false });
+  if (!img || look.kind === 'plain') x.drawImage(await letteredCover(w, h, title, author, look.kind === 'plain' ? { ...look, words: look.stamp } : { cloth: look.cloth }), 0, 0);
+  else if (look.cloth) { // the picture laid on cloth of the chosen colour
+    drawCloth(x, w, h, look.cloth);
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const s = Math.min(w / iw, h / ih), dw = Math.round(iw * s), dh = Math.round(ih * s);
+    x.imageSmoothingQuality = 'high';
+    x.save();
+    if (w - dw > 4) { x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = w * 0.02; }
+    x.drawImage(img, (w - dw) >> 1, (h - dh) >> 1, dw, dh);
+    x.restore();
+  } else {
     const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
     const { edge } = coverColours(img);
     x.fillStyle = css(edge); x.fillRect(0, 0, w, h);

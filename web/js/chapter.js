@@ -1,6 +1,6 @@
 import { Painter } from './painter.js';
 import { resolve } from './epub.js';
-import { sleep } from './util.js';
+import { countWords, sleep } from './util.js';
 import { createHyphenator } from '../vendor/hyphen/hyphen.js';
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -12,6 +12,7 @@ export const FACES = {
   literata: { name: 'Literata', family: '"Deus Literata"' },
   alegreya: { name: 'Alegreya', family: '"Deus Alegreya"' },
   atkinson: { name: 'Atkinson', family: '"Deus Atkinson"' },
+  fell: { name: 'Old Fell', family: '"Deus Fell"' },
 };
 
 let sheet = null;
@@ -44,6 +45,16 @@ function verse(e) {
   const breaks = e.getElementsByTagName('br').length;
   return (breaks > 0 && e.textContent.length / (breaks + 1) < 90) || !!e.closest(VERSE);
 }
+
+/** The element before this one in reading order, looking past plain wrappers on both sides. */
+function before(e) {
+  while (!e.previousElementSibling && e.parentElement && e.parentElement.localName === 'div') e = e.parentElement;
+  let p = e.previousElementSibling;
+  while (p && p.localName === 'div' && p.lastElementChild) p = p.lastElementChild;
+  return p;
+}
+const APART = 'li,td,th,blockquote,figure,figcaption,caption,header,footer,nav,aside,dd';
+const INDENT = '1.35em', GAP = '.75em';
 
 const SIDES = ['margin-left', 'margin-right', 'padding-left', 'padding-right'];
 /** True for text that has to wrap in the room its indents leave; centred boxes and picture frames keep theirs. */
@@ -150,6 +161,7 @@ export class Chapter {
 
     // read first, write afterwards, so the browser lays the page out once and not once per element
     const lineLen = (size) => cw / (size * 0.44);
+    const respace = layout.para === 'indent' || layout.para === 'space', flow = new Set();
     const edits = [];
     this.solid = [];
     const body = doc.body;
@@ -162,7 +174,7 @@ export class Chapter {
       const list = cs.fontFamily.split(',').map(s => s.trim().replace(/["']/g, '').toLowerCase());
       const mono = list.some(s => /mono|courier|consol|menlo/.test(s));
       if (!mono) {
-        if (face) { if (list[0] !== face.replace(/"/g, '').toLowerCase()) set.push(['font-family', `${face},serif`]); }
+        if (face) { if (list[0] !== face.replace(/"/g, '').toLowerCase()) set.push(['font-family', `${face},"Deus Garamond",serif`]); }
         else if (!own.has(list[0]) && !list[0].startsWith('deus ')) {
           if (!list.includes('sans-serif')) set.push(['font-family', '"Deus Garamond",serif']);
         }
@@ -171,9 +183,18 @@ export class Chapter {
       const size = parseFloat(cs.fontSize) || 16;
       if (tag === 'p' || tag === 'li' || tag === 'div' || tag === 'blockquote' || tag === 'dd') {
         const narrow = lineLen(size) < 34;
-        const rag = narrow || verse(e);
+        const rag = layout.align === 'left' || (narrow && layout.align !== 'justify') || verse(e);
         if (cs.textAlign === 'justify' && rag) set.push(['text-align', 'start']);
         else if (cs.textAlign === 'start' && !rag && (tag === 'p' || tag === 'li')) set.push(['text-align', 'justify']);
+      }
+      // paragraphs told apart by an indent or by a gap, whichever the reader prefers; only the running text is touched
+      if (respace && (tag === 'p' || (tag === 'div' && [...e.childNodes].some(n => n.nodeType === 3 && /\S/.test(n.data)))) && cs.display === 'block' && cs.float === 'none'
+        && /^(start|justify|left)$/.test(cs.textAlign) && Math.abs(size / layout.em - 1) < 0.13 && parseFloat(cs.textIndent) >= 0 && /\S/.test(e.textContent) && !verse(e) && !e.closest(APART)) {
+        const open = parseFloat(cs.marginTop) >= size * 1.6, shut = parseFloat(cs.marginBottom) >= size * 1.6; // a wide gap marks a change of scene, and stays
+        const follows = flow.has(before(e)) && !open;
+        flow.add(e);
+        if (layout.para === 'indent') set.push(['text-indent', follows ? INDENT : '0'], ...(open ? [] : [['margin-top', '0']]), ...(shut ? [] : [['margin-bottom', '0']]));
+        else set.push(['text-indent', '0'], ...(open ? [] : [['margin-top', '0']]), ...(shut ? [] : [['margin-bottom', GAP]]));
       }
       // indents drawn for a wide page would squeeze the words into a sliver on a small one
       if (e !== body && cs.float === 'none' && /^(block|flow-root|list-item)$/.test(cs.display)) {
@@ -362,6 +383,19 @@ export class Chapter {
       return t.at + d.slice(0, words[lo] || 0).split(SHY).join('').length;
     }
     return this.length || 0;
+  }
+
+  /** Words on an ordinary page: the count over all pages but the first and the last, which are seldom full. */
+  wordsAPage() {
+    if (!this.doc || this.pages < 3) return 0;
+    const a = this.offsetAt(1), b = this.offsetAt(this.pages - 1);
+    let n = 0;
+    for (const t of this.textMap()) {
+      if (t.at + t.len <= a || t.at >= b) continue;
+      const d = t.node.data.split(SHY).join('');
+      n += countWords(d.slice(Math.max(0, a - t.at), b - t.at)).words;
+    }
+    return n / (this.pages - 2);
   }
 
   pageOfId(id) {

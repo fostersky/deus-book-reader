@@ -1,11 +1,13 @@
 import { Epub, resolve } from './epub.js';
-import { Chapter } from './chapter.js';
+import { Chapter, FACES } from './chapter.js';
 import { makeTone, css, mix } from './tone.js';
-import { paperSheet, frontBoard, endpaper, coverColours } from './paper.js';
-import { idle, pagesOf } from './util.js';
+import { paperSheet, frontBoard, endpaper, coverColours, CLOTHS } from './paper.js';
+import { jacketOf } from './jacket.js';
+import { clamp, countWords, idle, pagesOf } from './util.js';
 
-export const SIZES = [0.72, 0.8, 0.9, 1, 1.1, 1.22, 1.36, 1.52, 1.72, 2, 2.4];
-const LINES = { book: 0, tight: 1.24, open: 1.6 };
+const SIZES = [0.72, 0.8, 0.9, 1, 1.1, 1.22, 1.36, 1.52, 1.72, 2, 2.4];
+const SMALL = 0.6, LARGE = 2.6;
+const LINES = { book: 0, tight: 1.24, open: 1.6, wide: 1.9 };
 const KEEP = 5; // chapters kept laid out
 
 /**
@@ -26,7 +28,8 @@ export class EpubBook {
     this.epub = await new Epub(this.rec.id).open();
     const m = this.rec.meta || {};
     this.title = m.title || this.epub.title;
-    this.author = m.author || this.epub.author;
+    this.author = m.author ?? this.epub.author;
+    this.jacket = jacketOf(this.rec);
     this.n = this.epub.spine.length;
     this.sizes = this.epub.spine.map(s => s.size);
     this.bytes = this.sizes.reduce((a, b) => a + b, 0) || 1;
@@ -34,42 +37,82 @@ export class EpubBook {
     const files = new Set(); // for each file, which of its sections comes first
     for (const t of this.toc) { t.top = !files.has(t.item); files.add(t.item); }
     this.fixed = this.epub.fixed ? await this.fixedSize() : null;
-    [this.em, this.lead] = this.fixed ? [16, 1.4] : await this.bodySize();
-    if (this.epub.cover) {
+    this.body = this.fixed ? { em: 16, lead: 1.4 } : await this.readBody();
+    this.em = this.body.em; this.lead = this.body.lead;
+    const worn = this.jacket.kind === 'photo' ? `/book/${this.rec.id}/cover?v=${this.rec.cover}` : this.jacket.kind === 'own' && this.epub.cover ? this.epub.url(this.epub.cover) : '';
+    if (worn) {
       const im = new Image();
-      im.src = this.epub.url(this.epub.cover);
+      im.src = worn;
       await im.decode().then(() => { this.coverImg = im; }).catch(() => {});
     }
-    this.boardColour = this.coverImg ? mix(coverColours(this.coverImg).edge, [12, 9, 6], 0.5) : [30, 22, 16];
+    const cloth = CLOTHS[this.jacket.cloth] && CLOTHS[this.jacket.cloth].c;
+    this.boardColour = cloth ? mix(cloth, [12, 9, 6], 0.38) : this.coverImg ? mix(coverColours(this.coverImg).edge, [12, 9, 6], 0.5) : [30, 22, 16];
+    this.lining = cloth || (this.coverImg ? coverColours(this.coverImg).cast : [60, 44, 32]);
     return this;
   }
 
-  /** The size and leading this book sets its main text in, so "text size" means the same thing in every book. */
-  async bodySize() {
+  /**
+   * How this book sets its main text, read from its longest chapter: size and leading, so that "text size"
+   * means the same thing in every book, and how its words and paragraphs run, so that a page can be made to
+   * hold a given number of words.
+   */
+  async readBody() {
     const kept = this.rec.state && this.rec.state.body;
-    if (kept) return kept;
+    if (kept && kept.v === 2) return kept;
+    const plain = { em: 16, lead: 1.42, run: 2.6, para: 60, fix: 1, faces: {}, signs: false };
     const order = this.sizes.map((s, i) => [s, i]).filter(([s]) => s < 400000).sort((a, b) => b[0] - a[0]);
-    const i = order.length ? order[0][1] : 0;
+    const i = order.length ? order[0][1] : 0, cw = 400, ch = 500;
     try {
-      const c = await Chapter.load(this.epub, this.epub.spine[i], { cw: 400, ch: 500, font: 'book', line: 0 }, this.host);
-      const tally = new Map();
-      for (const t of (c.doc ? c.textMap() : [])) {
-        const cs = c.win.getComputedStyle(t.node.parentElement), size = parseFloat(cs.fontSize);
+      const c = await Chapter.load(this.epub, this.epub.spine[i], { cw, ch, font: 'book', line: 0 }, this.host);
+      const tally = new Map(), map = c.doc ? c.textMap() : [], blocks = new Map();
+      let words = 0, signs = 0;
+      for (const t of map) {
+        const e = t.node.parentElement, cs = c.win.getComputedStyle(e), size = parseFloat(cs.fontSize);
         const s = `${size.toFixed(1)}/${((parseFloat(cs.lineHeight) || size * 1.3) / size).toFixed(3)}`;
-        tally.set(s, (tally.get(s) || 0) + t.len);
+        const b = tally.get(s) || { len: 0, font: cs.fontFamily };
+        b.len += t.len; tally.set(s, b);
+        const n = countWords(t.node.data.replace(/\u00AD/g, '')), at = e.closest('p,li,blockquote,dd,h1,h2,h3,h4,h5,h6,td,div') || e;
+        blocks.set(at, (blocks.get(at) || 0) + n.words);
+        words += n.words; signs += n.signs;
       }
+      const [key, main] = [...tally].sort((a, b) => b[1].len - a[1].len)[0] || [];
+      if (!key) { c.destroy(); return plain; }
+      let [em, lead] = key.split('/').map(Number);
+      em = em >= 6 && em <= 60 ? em : 16; lead = lead > 0.9 && lead < 3 ? lead : 1.42;
+      const found = { ...plain, v: 2, em, lead, signs: signs > words / 2, para: clamp(words / Math.max(1, [...blocks.values()].filter(Boolean).length), 3, 400) };
+      // the width of its own words, in its own typeface and in each of the app's
+      const text = map.filter(t => t.len > 60).slice(2, 12).map(t => t.node.data.replace(/\u00AD/g, '').replace(/\s+/g, ' ')).join(' ').slice(0, 1500) || 'It was the best of times, it was the worst of times';
+      const x = c.canvas(8, 8).getContext('2d'), n = Math.max(1, countWords(text).words);
+      const width = (ctx, font) => { ctx.font = `100px ${font}`; return ctx.measureText(text).width / 100 / n; };
+      found.run = clamp(width(x, main.font), 0.5, 12);
+      const y = document.createElement('canvas').getContext('2d');
+      await Promise.all(Object.values(FACES).filter(f => f.family).map(f => document.fonts.load(`100px ${f.family}`, text).catch(() => null)));
+      for (const [k, f] of Object.entries(FACES)) if (f.family) found.faces[k] = clamp(width(y, `${f.family},"Deus Garamond",serif`), 0.5, 12);
+      // what the sum leaves out (headings, gaps, words that didn't fit a line) is taken from pages really laid out
+      const real = c.wordsAPage();
+      if (real) found.fix = clamp(real / this.fill(found, 'book', cw / em, Math.floor(ch / em / lead + 0.01)), 0.5, 1.4);
       c.destroy();
-      const best = [...tally].sort((a, b) => b[1] - a[1])[0];
-      const [em, lead] = best ? best[0].split('/').map(Number) : [16, 1.42];
-      const found = [em >= 6 && em <= 60 ? em : 16, lead > 0.9 && lead < 3 ? lead : 1.42];
       (this.rec.state = this.rec.state || {}).body = found;
       return found;
-    } catch { return [16, 1.42]; }
+    } catch { return plain; }
   }
+
+  /**
+   * Words on a full page of so many lines, each so many ems long. Every line stops a little short because the
+   * next word won't fit, and the last line of a paragraph is half empty on average.
+   */
+  fill(b, font, ems, lines) { const run = b.faces[font] || b.run, line = Math.max(1, ems - run * 0.4); return b.fix * lines * line / (run + line / 2 / b.para); }
 
   async fixedSize() {
     for (const s of this.epub.spine.slice(0, 4)) {
-      const t = s.svg ? '' : await this.epub.text(s.path) || '';
+      if (s.svg) {
+        const im = new Image();
+        im.src = this.epub.url(s.path);
+        const found = await im.decode().then(() => ({ w: im.naturalWidth, h: im.naturalHeight })).catch(() => null);
+        if (found && found.w > 60 && found.h > 60) return found;
+        continue;
+      }
+      const t = await this.epub.text(s.path) || '';
       const m = /name=["']viewport["'][^>]*content=["']([^"']+)/i.exec(t) || /content=["']([^"']+)["'][^>]*name=["']viewport["']/i.exec(t);
       const w = m && /width\s*=\s*([\d.]+)/i.exec(m[1]), h = m && /height\s*=\s*([\d.]+)/i.exec(m[1]);
       if (w && h) return { w: +w[1], h: +h[1] };
@@ -80,11 +123,55 @@ export class EpubBook {
 
   // ------------------------------------------------------------------ fitting the screen
 
+  /** The text area of a page for a given size of type; wide is in ems, high in lines. */
+  area(room, set, scale) {
+    const ph = room.h, pw = room.two ? room.w : Math.min(room.w, Math.round(ph * 1.16));
+    const side = (0.052 * pw + 0.030 * ph) * ({ narrow: 0.62, normal: 1, wide: 1.5 }[set.margin] || 1);
+    const slim = set.margin === 'narrow';
+    const head = ph * (slim ? 0.048 : 0.086), foot = ph * (slim ? 0.066 : 0.084);
+    const inner = Math.round(side * (room.two ? 1.06 : 1)), outer = Math.round(side * (room.two ? 0.94 : 1));
+    const k = room.short * 0.0372 * scale / this.em; // at 1, about 8 point on the top screen and 7 on the bottom
+    const line = this.em * (LINES[set.line] || this.lead);
+    return { pw, ph, slim, head, foot, inner, outer, k, line, wide: (pw - inner - outer) / k / this.em, high: (ph - head - foot) / k / line };
+  }
+
+  /** How many words a full page holds at this size of type. */
+  wordsAt(scale, room, set) { const a = this.area(room, set, scale); return this.fill(this.body, set.font, a.wide, Math.max(4, a.high)); }
+
+  /** The size of type that puts so many words on a full page. */
+  scaleFor(words, room, set) {
+    let lo = Math.log(SMALL), hi = Math.log(LARGE);
+    if (this.wordsAt(SMALL, room, set) <= words) return SMALL;
+    if (this.wordsAt(LARGE, room, set) >= words) return LARGE;
+    for (let n = 0; n < 24; n++) { const m = (lo + hi) / 2; if (this.wordsAt(Math.exp(m), room, set) > words) lo = m; else hi = m; }
+    // a page has a whole number of lines, so of the sizes close by, take the one whose lines come out best
+    let best = Math.exp(lo), least = Infinity;
+    for (let d = -0.06; d <= 0.0601; d += 0.004) {
+      const s = Math.exp(lo) * (1 + d);
+      if (s < SMALL || s > LARGE) continue;
+      const a = this.area(room, set, s), lines = Math.max(4, Math.round(a.high));
+      // lines squeezed in beyond the space there is would crowd the chapter name
+      const off = Math.abs(this.fill(this.body, set.font, a.wide, lines) / words - 1) + Math.abs(d) * 0.2 + Math.max(0, lines - a.high - 0.1) * 0.2;
+      if (off < least) { least = off; best = s; }
+    }
+    return best;
+  }
+
+  /** The size of type these settings ask for: by words on a page once that has been chosen, by size until then. */
+  scaleOf(room, set) { return set.words ? this.scaleFor(set.words, room, set) : SIZES[set.size] || 1; }
+
+  /** For the settings: words on a full page now, and the least and the most there can be. */
+  reach(room, set) {
+    const at = s => this.wordsAt(s, room, set);
+    return { now: set.words || at(this.scaleOf(room, set)), least: at(LARGE), most: at(SMALL) };
+  }
+
   /**
    * @param room {w, h, two, short} the space one page may take, in device pixels
    * @returns {pw, ph}
    */
   configure(room, set) {
+    this.room = room; this.set = set;
     this.two = room.two;
     this.tone = makeTone(set.paper);
     this.boards = !this.fixed;
@@ -95,24 +182,21 @@ export class EpubBook {
       this.k = s; this.inner = this.outer = this.top = 0;
       this.layout = { cw: this.fixed.w, ch: this.fixed.h, font: 'book', line: 0, fixed: true };
     } else {
-      if (!room.two) pw = Math.min(pw, Math.round(ph * 1.16));
-      const m = { narrow: 0.62, normal: 1, wide: 1.5 }[set.margin] || 1;
-      const side = (0.052 * pw + 0.030 * ph) * m;
-      this.plain = set.margin === 'narrow'; // no running heads when margins are this small
-      this.inner = Math.round(side * (room.two ? 1.06 : 1));
-      this.outer = Math.round(side * (room.two ? 0.94 : 1));
-      const head = ph * (this.plain ? 0.048 : 0.086), foot = ph * (this.plain ? 0.066 : 0.084);
-      this.k = room.short * 0.0372 * SIZES[set.size] / this.em; // about 8 point on the top screen, 7 on the bottom
-      const cw = Math.max(60, Math.floor((pw - this.inner - this.outer) / this.k));
+      this.scale = this.scaleOf(room, set);
+      const a = this.area(room, set, this.scale);
+      pw = a.pw; ph = a.ph;
+      this.k = a.k; this.inner = a.inner; this.outer = a.outer;
+      this.heads = set.heads && !a.slim; // no room for a chapter name when margins are this small
+      this.slim = a.slim;
+      const cw = Math.max(60, Math.floor((a.pw - a.inner - a.outer) / a.k));
       // a whole number of lines, so the last one always sits on the bottom margin
-      const line = this.em * (LINES[set.line] || this.lead), lines = Math.max(4, Math.round((ph - head - foot) / this.k / line));
-      const ch = Math.ceil(lines * line + 0.7);
-      this.top = Math.round((ph - ch * this.k) * head / (head + foot));
-      this.layout = { cw, ch, font: set.font, line: LINES[set.line] || 0 };
+      const ch = Math.ceil(Math.max(4, Math.round(a.high)) * a.line + 0.7);
+      this.top = Math.round((ph - ch * this.k) * a.head / (a.head + a.foot));
+      this.layout = { cw, ch, em: this.em, font: set.font, line: LINES[set.line] || 0, align: set.align, para: set.para };
     }
     this.pw = pw; this.ph = ph;
     const l = this.layout;
-    const key = `${l.cw}x${l.ch}|${l.font}|${l.line}|${this.em}|4`; // the last number goes up whenever the same settings would give other pages
+    const key = `${l.cw}x${l.ch}|${l.font}|${l.line}|${this.em}|4${l.align && l.align !== 'auto' ? `|${l.align}` : ''}${l.para && l.para !== 'book' ? `|${l.para}` : ''}`; // the last number goes up whenever the same settings would give other pages
     if (key !== this.key) {
       this.key = key;
       for (const c of this.live.values()) c.destroy();
@@ -276,6 +360,15 @@ export class EpubBook {
 
   pageNumber(ref) { return ref && ref.k === 'page' && this.base[ref.i] !== undefined ? this.base[ref.i] + ref.p : 0; }
 
+  /** A likely page number, for a sample page whose book hasn't been counted. Right-hand pages are odd, as always. */
+  guess(ref, right) {
+    const part = this.sizes[ref.i] / (this.counts[ref.i] || 1);
+    let b = 0;
+    for (let i = 0; i < ref.i; i++) b += this.sizes[i];
+    const n = Math.round(b / part) + ref.p + 1;
+    return this.two && (n % 2 === 1) !== right ? n + 1 : n;
+  }
+
   /** 0..1 through the book; exact once every chapter has been counted. */
   progress(sp) {
     const ref = sp.right && sp.right.k === 'page' ? sp.right : sp.left;
@@ -363,8 +456,8 @@ export class EpubBook {
   /** @returns a canvas the size of the page (times zoom) */
   async draw(ref, sideOf, zoom = 1) {
     if (ref.k === 'blank') return paperSheet(this.pw, this.ph, this.tone);
-    if (ref.k === 'cover') return frontBoard(this.cw, this.ch, this.coverImg, this.title, this.author);
-    if (ref.k === 'inside') return endpaper(this.cw, this.ch, this.coverImg ? coverColours(this.coverImg).cast : [60, 44, 32], Math.round(this.ph * 0.012));
+    if (ref.k === 'cover') return frontBoard(this.cw, this.ch, this.coverImg, this.title, this.author, this.jacket);
+    if (ref.k === 'inside') return endpaper(this.cw, this.ch, this.lining, Math.round(this.ph * 0.012));
     return this.using(ref.i, c => this.drawFrom(c, ref, sideOf, zoom));
   }
 
@@ -392,9 +485,9 @@ export class EpubBook {
     x.textAlign = 'center';
     x.textBaseline = 'alphabetic';
     const mid = ox + width / 2;
-    const n = this.pageNumber(ref);
-    if (n) { x.font = font(''); x.fillText(String(n), mid, this.ph * zoom * (this.plain ? 0.977 : 0.963)); }
-    if (this.plain || ref.p === 0) return;
+    const n = this.pageNumber(ref) || (this.guessing ? this.guess(ref, right) : 0);
+    if (n && this.set.nums) { x.font = font(''); x.fillText(String(n), mid, this.ph * zoom * (this.slim ? 0.977 : 0.963)); }
+    if (!this.heads || ref.p === 0) return;
     const s = right || !this.two ? this.sectionOf(ref) : null;
     let head = (s && s.label) || this.title;
     x.font = font('italic ');

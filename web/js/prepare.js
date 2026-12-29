@@ -32,12 +32,12 @@ export async function prepare(rec) {
       im.src = e.url(e.cover);
       done = await im.decode().then(() => saveCover(rec.id, (x, w, h) => x.drawImage(im, 0, 0, w, h), im.naturalWidth || 600, im.naturalHeight || 900)).then(() => true).catch(() => false);
     }
-    if (!done) { const c = await letteredCover(600, 900, meta.title, meta.author); await saveCover(rec.id, (x, w, h) => x.drawImage(c, 0, 0, w, h), 600, 900); }
+    if (!done) { meta.lettered = true; const c = await letteredCover(600, 900, meta.title, meta.author); await saveCover(rec.id, (x, w, h) => x.drawImage(c, 0, 0, w, h), 600, 900); }
   } else {
     let doc;
     try { doc = await loadPdf(rec.id, rec.info.size, undefined, () => { throw new Error('locked'); }); } catch (err) {
       if (err && /password/i.test(`${err.name} ${err.message}`) || /locked/.test(err && err.message)) {
-        meta.title = plainName(rec.info.name); meta.author = ''; meta.locked = true;
+        meta.title = plainName(rec.info.name); meta.author = ''; meta.locked = true; meta.lettered = true;
         const c = await letteredCover(600, 900, meta.title, '');
         await saveCover(rec.id, (x, w, h) => x.drawImage(c, 0, 0, w, h), 600, 900);
         native.save(rec.id, 'meta', meta);

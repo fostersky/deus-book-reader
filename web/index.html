@@ -14,6 +14,7 @@
   <header class="top">
     <h1 class="mark"><span class="deus">DEUS</span><span class="sub">Book Reader</span></h1>
     <nav class="tools">
+      <button id="lib-set" class="quiet"></button>
       <button id="lib-swap" class="quiet"></button>
       <button id="lib-view" class="quiet"></button>
       <button id="lib-add" class="solid"></button>
@@ -40,6 +41,22 @@
   <button id="r-return" hidden></button>
   <aside id="sheet" hidden></aside>
 </div>
+
+<section id="studio" hidden aria-label="Settings">
+  <div class="bench">
+    <div class="beam" aria-hidden="true"><i></i></div>
+    <div id="s-stand"></div>
+    <div class="who">
+      <button id="s-prev" class="quiet" aria-label="Previous book"></button>
+      <div><h2 id="s-title"></h2><p id="s-note"></p></div>
+      <button id="s-next" class="quiet" aria-label="Next book"></button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="tabs"><button id="s-book">This book</button><button id="s-pages">Pages</button><button id="s-close" class="quiet" aria-label="Close"></button></div>
+    <div id="s-list" class="scroll"></div>
+  </div>
+</section>
 
 <div id="veil" hidden></div>
 <div id="dialog" hidden role="dialog" aria-modal="true"></div>

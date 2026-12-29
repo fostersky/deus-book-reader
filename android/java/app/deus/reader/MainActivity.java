@@ -10,7 +10,11 @@ import android.content.Intent;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ImageDecoder;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.hardware.display.DisplayManager;
@@ -47,7 +51,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
-import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
@@ -66,6 +70,8 @@ public final class MainActivity extends Activity {
     /** Never reaches the network: every request to it is answered by {@link Router}. */
     static final String HOST = "appassets.androidplatform.net";
     private static final int PICK = 41;
+    private static final int PHOTO = 42;
+    private static final int PHOTO_SIDE = 2000; // plenty for a cover, on either screen
     private static final String MOVE = "move"; // marks our own step to the other screen
 
     // Shared by every instance of the activity, since moving between screens makes a new one.
@@ -75,6 +81,7 @@ public final class MainActivity extends Activity {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final List<String> waiting = new ArrayList<String>();
     private static WeakReference<MainActivity> current = new WeakReference<MainActivity>(null);
+    private static String photoFor = ""; // the book that a picture is being chosen for
     private static long iconUsed = -60000; // when Deus was last opened from its icon while already running
 
     private FrameLayout root;
@@ -139,6 +146,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
         hideBars();
 
+        if (saved != null && photoFor.isEmpty()) photoFor = saved.getString("photo", "");
         String reopen = saved == null ? "" : saved.getString("book", "");
         // opened onto the bottom screen, Deus shows the books there, whatever was open on the top one
         if (SystemClock.elapsedRealtime() - iconUsed < 3000 && isLower(otherDisplay())) reopen = "";
@@ -163,6 +171,7 @@ public final class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("book", openBook);
+        out.putString("photo", photoFor); // the app may be closed while the picker is open
     }
 
     @Override
@@ -414,6 +423,28 @@ public final class MainActivity extends Activity {
             }
         }
 
+        /** A cover of the reader's own making; an empty string brings the book's own cover back. */
+        @JavascriptInterface
+        public boolean dress(String id, String base64) {
+            try {
+                return library.dress(id, Base64.decode(base64, Base64.DEFAULT));
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+        }
+
+        /** Lets a picture be chosen for a book's cover. The page hears about it in a "photo" event. */
+        @JavascriptInterface
+        public void photo(final String id) {
+            if (!Library.isId(id)) return;
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    choosePhoto(id);
+                }
+            });
+        }
+
         @JavascriptInterface
         public String loadShared(String name) {
             return library.loadShared(name);
@@ -563,9 +594,98 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Any app that has pictures may answer: the gallery, the file manager, a cloud drive. */
+    private void choosePhoto(String id) {
+        photoFor = id;
+        for (String how : new String[]{Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT}) {
+            Intent i = new Intent(how);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            try {
+                startActivityForResult(i, PHOTO);
+                return;
+            } catch (ActivityNotFoundException e) {
+                Log.w(TAG, "nothing answers to " + how);
+            }
+        }
+        photoFor = "";
+        tellPhoto(id, "nopicker");
+    }
+
+    private static void tellPhoto(String id, String reason) {
+        tell("{\"type\":\"photo\",\"id\":\"" + id + "\",\"ok\":" + reason.isEmpty() + ",\"reason\":\"" + reason + "\"}");
+    }
+
+    private void bringPhoto(final String id, final Uri uri) {
+        final Context here = this; // holds the permission to read what was picked
+        files.execute(new Runnable() {
+            @Override
+            public void run() {
+                String reason;
+                try {
+                    reason = library.savePhoto(id, readPhoto(here, uri)) ? "" : "nospace";
+                } catch (SecurityException e) {
+                    reason = "denied";
+                } catch (IOException e) {
+                    Log.w(TAG, "could not read the picture", e);
+                    reason = "damaged";
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "could not read the picture", e);
+                    reason = "damaged";
+                } catch (OutOfMemoryError e) {
+                    reason = "big";
+                }
+                tellPhoto(id, reason);
+            }
+        });
+    }
+
+    /** A picture as a JPEG of sensible size. Android's decoder also knows formats that web pages don't, such as HEIC. */
+    private static byte[] readPhoto(Context c, Uri uri) throws IOException {
+        Bitmap b = Build.VERSION.SDK_INT >= 28 ? Pictures.decode(c, uri) : decodeOlder(c, uri);
+        if (b == null) throw new IOException("not a picture");
+        if (b.hasAlpha()) { // see-through parts would come out black
+            Bitmap flat = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+            Canvas on = new Canvas(flat);
+            on.drawColor(Color.WHITE);
+            on.drawBitmap(b, 0, 0, null);
+            b = flat;
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (!b.compress(Bitmap.CompressFormat.JPEG, 92, out)) throw new IOException("could not be saved");
+        return out.toByteArray();
+    }
+
+    private static Bitmap decodeOlder(Context c, Uri uri) throws IOException {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        for (int pass = 0; pass < 2; pass++) {
+            InputStream in = c.getContentResolver().openInputStream(uri);
+            if (in == null) throw new IOException("no stream");
+            try {
+                Bitmap b = BitmapFactory.decodeStream(in, null, o);
+                if (pass == 1) return b;
+            } finally {
+                in.close();
+            }
+            o.inSampleSize = Math.max(1, Math.max(o.outWidth, o.outHeight) / PHOTO_SIDE);
+            o.inJustDecodeBounds = false;
+        }
+        return null;
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PHOTO) {
+            String id = photoFor;
+            photoFor = "";
+            Uri u = data == null || result != RESULT_OK ? null : data.getData();
+            if (u == null && data != null && result == RESULT_OK && data.getClipData() != null
+                    && data.getClipData().getItemCount() > 0) u = data.getClipData().getItemAt(0).getUri();
+            if (u != null && Library.isId(id)) bringPhoto(id, u);
+            return;
+        }
         if (request != PICK || result != RESULT_OK || data == null) return;
         List<Uri> uris = new ArrayList<Uri>();
         ClipData many = data.getClipData();
@@ -963,6 +1083,23 @@ public final class MainActivity extends Activity {
                 if (!"true".equals(handled)) moveTaskToBack(true);
             }
         });
+    }
+
+    /** Reads pictures the right way up and no larger than needed. Needs Android 9. */
+    private static final class Pictures {
+        static Bitmap decode(Context c, Uri uri) throws IOException {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(), uri),
+                    new ImageDecoder.OnHeaderDecodedListener() {
+                        @Override
+                        public void onHeaderDecoded(ImageDecoder d, ImageDecoder.ImageInfo info, ImageDecoder.Source s) {
+                            d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE); // it has to be read back to be saved
+                            int w = info.getSize().getWidth();
+                            int h = info.getSize().getHeight();
+                            float k = Math.min(1f, (float) PHOTO_SIDE / Math.max(w, h));
+                            if (k < 1f) d.setTargetSize(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+                        }
+                    });
+        }
     }
 
     /** Kept apart so that older Android versions never have to look these classes up. */

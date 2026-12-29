@@ -152,6 +152,35 @@ public class ShellTest {
         is("the book comes back", main() != m && main().url.endsWith("?open=" + ID), true); is("old views are closed", m.dead + " " + l.dead, "true true");
         open(BOOK); is("and so does the bottom screen", windows(), 1);
 
+        System.out.println("A photo for a cover");
+        final java.io.File home = new java.io.File(Activity.files, "library/" + ID);
+        home.mkdirs();
+        Files.write(new java.io.File(home, "book.epub").toPath(), new byte[]{1});
+        Files.write(new java.io.File(home, "cover.jpg").toPath(), "the cover it came with".getBytes());
+        bridge().photo(ID); Handler.pass(20);
+        is("asks for a picture", Arrays.toString(Activity.asked.get(Activity.asked.size() - 1)), "[android.intent.action.GET_CONTENT, image/*, 42]");
+        is("a large photo arrives, made smaller", chosen(a, -1, "4032x3024", home), "jpeg 2000x1500 / ok");
+        bridge().photo(ID); Handler.pass(20); is("a small one stays as it is", chosen(a, -1, "600x800", home), "jpeg 600x800 / ok");
+        bridge().photo(ID); Handler.pass(20); is("a see-through one is laid on white", chosen(a, -1, "300x300-clear", home), "jpeg 300x300 / ok");
+        bridge().photo(ID); Handler.pass(20); is("changing one's mind changes nothing", chosen(a, 0, null, home), "jpeg 300x300 / silence");
+        bridge().photo(ID); Handler.pass(20); is("not a picture", chosen(a, -1, "broken", home), "jpeg 300x300 / damaged");
+        bridge().photo(ID); Handler.pass(20); is("not allowed to read it", chosen(a, -1, "private", home), "jpeg 300x300 / denied");
+        bridge().photo("nonsense"); Handler.pass(20); is("only for a real book", Activity.asked.size(), 6);
+        Activity.nobody.add(Intent.ACTION_GET_CONTENT); bridge().photo(ID); Handler.pass(20);
+        is("falls back on the file manager", Activity.asked.get(Activity.asked.size() - 1)[0], "android.intent.action.OPEN_DOCUMENT"); chosen(a, 0, null, home);
+        Activity.nobody.add(Intent.ACTION_OPEN_DOCUMENT); main().ran.clear(); bridge().photo(ID); Handler.pass(20);
+        is("says so when nothing can pick one", heard(main(), "nopicker"), 1L); Activity.nobody.clear();
+        bridge().photo(ID); Handler.pass(20); Bundle kept = new Bundle(); a.onStop(); a.onSaveInstanceState(kept); a.onDestroy();
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("photoFor"); f.setAccessible(true); f.set(null, ""); // as if the app had been closed meanwhile
+        a = launch(top, kept); bridge().ready(); Handler.pass(20); is("Deus closed while the picker was open: still the right book", chosen(a, -1, "900x1200", home), "jpeg 900x1200 / ok");
+        is("a cover of one's own", bridge().dress(ID, "bmV3") + " " + text(home, "cover.jpg") + " / " + text(home, "own.jpg"), "true new / the cover it came with");
+        is("and another", bridge().dress(ID, "bmV3ZXI=") + " " + text(home, "cover.jpg") + " / " + text(home, "own.jpg"), "true newer / the cover it came with");
+        is("and the old one back", bridge().dress(ID, "") + " " + text(home, "cover.jpg") + " / " + text(home, "own.jpg"), "true the cover it came with / none");
+        java.io.File worn = new java.io.File(home, "cover.jpg"); worn.setLastModified((System.currentTimeMillis() / 1000 + 5) * 1000); // as if the clock stood still, which it does on an Android that keeps whole seconds
+        long[] v = new long[5]; v[0] = worn.lastModified(); bridge().dress(ID, "bmV3"); v[1] = worn.lastModified(); bridge().dress(ID, "bmV3ZXI="); v[2] = worn.lastModified(); bridge().dress(ID, ""); v[3] = worn.lastModified(); bridge().saveCover(ID, "bmV3"); v[4] = worn.lastModified();
+        is("every new cover has a later time than the one before", v[0] < v[1] && v[1] < v[2] && v[2] < v[3] && v[3] < v[4], true);
+        open(BOOK);
+
         System.out.println("Buttons");
         main().ran.clear();
         a.dispatchKeyEvent(down(103)); is("R1", last(main()), "window.deus&&deus.key('r1',0)");
@@ -170,6 +199,17 @@ public class ShellTest {
         int alive = 0; for (WebView w : WebView.all) if (!w.dead) alive++;
         is("no window and no page view left behind", windows() + " " + alive, "0 0"); is("no display listener left", DisplayManager.listeners.size(), 0);
         System.out.println(bad == 0 ? "\nall " + good + " right" : "\n" + bad + " WRONG of " + (bad + good));
+        System.exit(bad == 0 ? 0 : 1); // the thread that copies files would keep it running
+    }
+    static String text(java.io.File dir, String name) throws Exception { java.io.File f = new java.io.File(dir, name); return f.exists() ? new String(Files.readAllBytes(f.toPath())) : "none"; }
+    /** Comes back from the picker, and says what is on disk and what the page heard. */
+    static String chosen(MainActivity a, int result, String picture, java.io.File home) throws Exception {
+        main().ran.clear();
+        Intent i = new Intent(); if (picture != null) i.data = new android.net.Uri("content://pictures/" + picture);
+        a.onActivityResult(42, result, picture == null ? null : i);
+        Thread.sleep(150); Handler.pass(50); // the picture is read on a thread of its own
+        String told = "silence"; for (String s : main().ran) if (s.contains("\"type\":\"photo\"")) told = s.contains("\"ok\":true") ? "ok" : s.replaceAll(".*\"reason\":\"(\\w+)\".*", "$1");
+        return text(home, "photo.jpg") + " / " + told;
     }
     static int target() { bridge().swapScreen(); Handler.pass(20); return Activity.startedOn; }
 }

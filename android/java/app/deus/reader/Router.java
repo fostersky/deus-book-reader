@@ -2,8 +2,6 @@ package app.deus.reader;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,7 +17,7 @@ import java.util.Map;
  *   /book/<id>/z/<path>           a file inside an EPUB   (?as=html to re-read broken markup)
  *   /book/<id>/index              what is inside an EPUB, with sizes
  *   /book/<id>/raw?off=&len=      a slice of the original file
- *   /book/<id>/cover              the saved cover picture
+ *   /book/<id>/cover | own | photo   the cover on show, the one the book came with, the picture chosen for it
  */
 public final class Router {
 
@@ -130,9 +128,9 @@ public final class Router {
             byte[] b = library.slice(id, off, len);
             return b == null ? missing() : ok("application/octet-stream", null, new ByteArrayInputStream(b));
         }
-        if (what.equals("cover")) {
-            File c = library.coverOf(id);
-            return c == null ? missing() : ok("image/jpeg", null, new FileInputStream(c));
+        if (what.equals("cover") || what.equals("own") || what.equals("photo")) {
+            InputStream in = library.picture(id, what);
+            return in == null ? missing() : ok("image/jpeg", null, in);
         }
         return missing();
     }

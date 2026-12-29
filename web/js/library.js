@@ -22,8 +22,8 @@ const size = b => b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.r
 
 /** The shelf: one book in the light, its neighbours in the dark, and a grid for when there are many. */
 export class Library {
-  constructor(root, open) {
-    this.root = root; this.open = open;
+  constructor(root, open, dress) {
+    this.root = root; this.open = open; this.dress = dress;
     this.shelf = $('#shelf', root); this.plate = $('#plate', root); this.grid = $('#grid', root);
     this.books = []; this.at = 0; this.pos = 0; this.v = 0;
     label($('#lib-add', root), 'add', 'Add books');
@@ -42,6 +42,16 @@ export class Library {
     this.at = Math.max(0, this.books.findIndex(b => b.id === keep));
     this.pos = this.at;
     this.render();
+  }
+
+  /** A book has a new cover. Nothing else about it is read again, and the shelf stays as it is. */
+  renew(id) {
+    const i = this.books.findIndex(b => b.id === id), now = native.list().find(r => r.id === id);
+    if (i < 0 || !now) return;
+    const b = this.books[i];
+    b.cover = now.cover; b.photo = now.photo;
+    for (const at of [this.vols[i], this.grid.children[i]]) $('img', at).src = `/book/${id}/cover?v=${b.cover}`;
+    if (this.onchange) this.onchange();
   }
 
   /** Books copied in but never read through, such as after the app was closed midway. */
@@ -65,6 +75,7 @@ export class Library {
       el('div', { style: 'width:100%' }, el('div.pic', {}, el('img', { src: `/book/${b.id}/cover?v=${b.cover}`, alt: '', loading: 'lazy', draggable: false })),
         el('div.name', {}, b.meta.title), b.state.progress > 0 ? [el('div.record', {}, record(b.state, true)), this.thread(b)] : ''))));
     $('#lib-view', this.root).hidden = this.books.length < 2;
+    $('#lib-set', this.root).hidden = !this.books.length;
     this.layout();
     this.describe();
   }
@@ -195,10 +206,11 @@ export class Library {
     const kind = `${b.type.toUpperCase()}, ${size(b.info.size)}`;
     const v = await ask({
       title: b.meta.title, text: [[b.meta.author, kind].filter(Boolean).join('. '), b.state.progress > 0 && record(b.state)].filter(Boolean), stack: true,
-      actions: [{ label: b.state.progress > 0 ? 'Continue' : 'Start reading', kind: 'solid', value: 'open' }, b.state.progress > 0 && { label: 'Start from the beginning', value: 'fresh' }, { label: 'Remove from shelf', value: 'remove' }].filter(Boolean),
+      actions: [{ label: b.state.progress > 0 ? 'Continue' : 'Start reading', kind: 'solid', value: 'open' }, b.state.progress > 0 && { label: 'Start from the beginning', value: 'fresh' }, { label: 'Change how it looks', value: 'look' }, { label: 'Remove from shelf', value: 'remove' }].filter(Boolean),
     });
     if (v === 'open') this.open(b);
     if (v === 'fresh') this.open(b, { fresh: true });
+    if (v === 'look') this.dress(b);
     if (v === 'remove' && await ask({
       title: `Remove \u201C${b.meta.title}\u201D?`, text: 'This deletes the copy inside Deus and your place in it. The file you added it from stays where it is.',
       actions: [{ label: 'Keep it', value: false }, { label: 'Remove', kind: 'danger', value: true }],

@@ -13,7 +13,7 @@ await p.evaluate(() => { app.settings.paper = 'night'; return app.reader.relayou
 await p.evaluate(() => { app.settings.paper = 'cream'; });
 await openIt('Case of Dr\\. Jekyll'); await p.still(40000); await at(0.5); await p.waitForFunction(() => app.reader.book.total && app.reader.book.allMarked, null, { timeout: 90000 }); await p.still(40000); await clock(5400, 600); await snap('long');
 await p.evaluate(() => { const r = app.reader; r.rec.meta = { ...r.rec.meta, title: 'The Extraordinarily Long and Winding Title of a Book That Would Not Stop, Being a Full Account of Everything', author: 'An Author With a Great Many Names, and Another Author With Even More Names' }; r.book.toc.forEach(t => { t.label = 'Chapter the Forty-Seventh, in Which a Great Deal Happens to a Number of People, Most of It Regrettable'; }); r.hooks.onChange(); }); await snap('longest');
-await openIt('\\.pdf'); await p.still(40000); await at(0.4); await clock(2400, 2400); await snap('pdf');
+await openIt('Jekyll_print'); await p.still(40000); await at(0.4); await clock(2400, 2400); await snap('pdf');
 await p.evaluate(() => { const c = app.reader.clock; c.until = 0; c.tick(); }); await snap('paused');
 fs.writeFileSync('/tmp/shots.txt', shots.join('\n') + '\n');
 await b.close(); console.log(problems.length ? 'PROBLEMS' : 'clean');

@@ -3,11 +3,7 @@ body { transition: transform 2s; }
 #book { position: fixed; inset: 0; display: grid; grid-template-columns: 15.2rem minmax(0, 1fr); grid-template-rows: 17.6rem minmax(7rem, auto); align-content: center; column-gap: 2.3rem; row-gap: 1.35rem; padding: 0 1.9rem 0 2rem; animation: up .4s; }
 #book .beam { left: 9.6rem; top: -10%; width: 23rem; height: 96%; }
 
-.tome { grid-area: 1 / 1; position: relative; align-self: end; justify-self: center; }
-.tome img { display: block; width: calc(min(13.4rem, 17.6rem * var(--shape, .667))); aspect-ratio: var(--shape, .667); object-fit: cover; }
-.tome .face { position: relative; border-radius: .1rem .22rem .22rem .1rem; overflow: hidden; background: #17100a; box-shadow: 0 1.3rem 1.8rem -.5rem #000, 0 0 0 1px #0008; }
-.tome .face::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0007 0, #fff3 1.4%, #0000 3.4%, #0006 5.2%, #fff2 6.6%, #0000 9%); }
-.tome .block { position: absolute; top: .18rem; bottom: .18rem; right: -.42rem; width: .5rem; border-radius: 0 .1rem .1rem 0; background: repeating-linear-gradient(90deg, #d8c9a6 0 1px, #a89671 1px 2px, #c6b58f 2px 3px); }
+.tome { grid-area: 1 / 1; align-self: end; justify-self: center; --wide: 13.4rem; --tall: 17.6rem; }
 
 #name { grid-area: 2 / 1; text-align: center; }
 #name h1 { font: 400 1.5rem/1.14 var(--fell); text-wrap: balance; }

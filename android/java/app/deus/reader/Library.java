@@ -28,6 +28,7 @@ import java.util.zip.ZipFile;
 /**
  * The shelf on disk. One folder per book:
  *   library/<id>/book.epub | book.pdf, info.json, meta.json, state.json, cover.jpg
+ *   and, once its look has been changed, own.jpg (the cover it came with) and photo.jpg
  * The id is taken from the file's own SHA-1, so adding the same book twice finds the first copy
  * and keeps its reading position.
  *
@@ -188,8 +189,8 @@ public final class Library {
                 sb.append(",\"info\":").append(quote(readText(new File(d, "info.json"))));
                 sb.append(",\"meta\":").append(quote(readText(new File(d, "meta.json"))));
                 sb.append(",\"state\":").append(quote(readText(new File(d, "state.json"))));
-                File cover = new File(d, "cover.jpg");
-                sb.append(",\"cover\":").append(cover.exists() ? cover.lastModified() : 0);
+                sb.append(",\"cover\":").append(new File(d, "cover.jpg").lastModified()); // 0 when there is none
+                sb.append(",\"photo\":").append(new File(d, "photo.jpg").lastModified());
                 sb.append('}');
             }
         }
@@ -212,9 +213,58 @@ public final class Library {
     }
 
     public boolean saveCover(String id, byte[] jpeg) {
+        return isId(id) && savePicture(new File(root, id), "cover.jpg", jpeg);
+    }
+
+    private synchronized boolean savePicture(File dir, String name, byte[] jpeg) {
+        File f = new File(dir, name);
+        long was = f.lastModified();
+        return dir.isDirectory() && writeQuietly(f, jpeg) && stamp(f, was);
+    }
+
+    /**
+     * The page tells a new picture from the one before it by the time it was saved, and some versions of
+     * Android only keep whole seconds of that.
+     */
+    private static boolean stamp(File f, long before) {
+        if (f.lastModified() <= before) f.setLastModified((before / 1000 + 1) * 1000);
+        return true;
+    }
+
+    /**
+     * Puts a cover of the reader's own making on a book, keeping the one it came with beside it.
+     * Without a picture, the book gets that one back.
+     */
+    public synchronized boolean dress(String id, byte[] jpeg) {
         if (!isId(id)) return false;
         File dir = new File(root, id);
-        return dir.isDirectory() && writeQuietly(new File(dir, "cover.jpg"), jpeg);
+        File cover = new File(dir, "cover.jpg");
+        File own = new File(dir, "own.jpg");
+        if (!dir.isDirectory()) return false;
+        if (jpeg.length == 0) {
+            long was = cover.lastModified();
+            return !own.exists() || ((own.renameTo(cover) || (cover.delete() && own.renameTo(cover))) && stamp(cover, was));
+        }
+        if (!own.exists() && cover.exists()) {
+            try {
+                InputStream in = new FileInputStream(cover);
+                byte[] was;
+                try {
+                    was = readAll(in, cover.length());
+                } finally {
+                    in.close();
+                }
+                if (!writeQuietly(own, was)) return false;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+        return savePicture(dir, "cover.jpg", jpeg);
+    }
+
+    /** The picture chosen for a cover, whole, so that it can be moved about again later. */
+    public boolean savePhoto(String id, byte[] jpeg) {
+        return isId(id) && savePicture(new File(root, id), "photo.jpg", jpeg);
     }
 
     /** App-wide notes, such as the reading settings. */
@@ -245,9 +295,12 @@ public final class Library {
         return f == null ? "" : f.getName().endsWith("pdf") ? "pdf" : "epub";
     }
 
-    File coverOf(String id) {
-        File f = isId(id) ? new File(root, id + "/cover.jpg") : null;
-        return f != null && f.exists() ? f : null;
+    /** cover: the one on show. own: the one the book came with. photo: the picture chosen for it. */
+    synchronized InputStream picture(String id, String which) throws IOException {
+        if (!isId(id)) return null;
+        File f = new File(root, id + "/" + which + ".jpg");
+        if (which.equals("own") && !f.exists()) f = new File(root, id + "/cover.jpg"); // still wearing it
+        return f.exists() ? new FileInputStream(f) : null;
     }
 
     /** A slice of the original file, for the PDF engine. */

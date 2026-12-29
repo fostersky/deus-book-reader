@@ -11,25 +11,29 @@ sections = [
  ('screens', 'Top screen, bottom screen', '''
 <p class="first">Read on the top screen, and the bottom one shows the book’s cover, with your page, your reading time and the chapter beside it. While no book is open it shows your shelf. Tap a book there and it opens on the top screen.</p>
 <p>To keep the bottom screen for something else, choose Bottom screen on the shelf or in the menu, and leave it free.</p>
-<p>To read on the other screen, press Select. The book opens there at the same place, set afresh for its size. Each screen remembers its own text size, and whether you like one page or two.</p>'''),
+<p>To read on the other screen, press Select. The book opens there at the same place, set afresh for its size. Each screen remembers how many words you want on a page, and whether you like one page or two.</p>'''),
  ('time', 'Your place and your time', '''
 <p class="first">Deus keeps your place in every book, and counts the time you spend with it. Both are on the shelf, under the title. The clock runs only while the book is open, and it stops when nothing has been touched for five minutes.</p>'''),
- ('look', 'Text and paper', '''
-<p class="first">Press Y, or tap the middle of the page and choose Text. There are four papers, five typefaces, and settings for size, spacing and margins. Up and down on the D-pad change the size without opening anything.</p>
-<p>Night paper suits a dark room, and it is the easiest on the battery.</p>'''),
+ ('books', 'How books look', '''
+<p class="first">Choose Settings on the shelf to change the cover of a book. You can use a photo of your own: drag it into place, pinch to enlarge it, darken it, and print the title over it. Or give the book plain cloth. You can also pick the color of its binding, and change its title and author.</p>
+<p>Deus keeps the cover the book came with, so you can always go back to it.</p>'''),
+ ('look', 'How pages look', '''
+<p class="first">While you read, press Y, or tap the middle of the page and choose Pages. Set how many words you want on a page, and the letters grow or shrink to fit. There are also papers and typefaces to choose from, and settings for spacing, margins and paragraphs. The same choices are in Settings on the shelf.</p>
+<p>A look can be for all your books, or for one book only. Up and down on the D-pad change the number of words without opening anything.</p>
+<p>Night and Black suit a dark room, and Black is the easiest on the battery.</p>'''),
  ('pdf', 'About PDFs', '''
 <p class="first">A PDF keeps the exact page its maker drew, so its words can’t be reset to fit. Deus trims the white margins to make them as large as it can.</p>
 <p>To read close up, press Up or double-tap a page. Down then walks you through it, across to the facing page and over the leaf. B steps back again. You can also pinch, and drag to move about.</p>
-<p>If the pages pair up wrongly, open the menu, choose Page, and switch the side the first page sits on. An EPUB of the same book will always read better on a small screen.</p>'''),
+<p>If the pages pair up wrongly, open the menu, choose Pages, and switch the side the first page sits on. An EPUB of the same book will always read better on a small screen.</p>'''),
  ('buttons', 'The buttons', '''
 <table>
 <tr><td>R1, L1</td><td>Next page, previous page</td></tr>
 <tr><td>R2, L2</td><td>Next chapter, back a chapter</td></tr>
-<tr><td>Up, down</td><td>Larger or smaller text. In a PDF: closer, then on</td></tr>
+<tr><td>Up, down</td><td>Fewer or more words on a page. In a PDF: closer, then on</td></tr>
 <tr><td>A</td><td>Menu</td></tr>
 <tr><td>B</td><td>Back</td></tr>
 <tr><td>X</td><td>Contents</td></tr>
-<tr><td>Y</td><td>Text and paper</td></tr>
+<tr><td>Y</td><td>How pages look</td></tr>
 <tr><td>Select</td><td>Other screen</td></tr>
 </table>'''),
 ]

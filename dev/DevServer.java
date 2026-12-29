@@ -42,6 +42,8 @@ public class DevServer {
                 else if (m.equals("remove")) lib.remove(p.get("id"));
                 else if (m.equals("save")) out = "" + lib.saveNote(p.get("id"), p.get("name"), new String(in, "UTF-8"));
                 else if (m.equals("cover")) out = "" + lib.saveCover(p.get("id"), Base64.getDecoder().decode(in));
+                else if (m.equals("dress")) out = "" + lib.dress(p.get("id"), Base64.getDecoder().decode(in));
+                else if (m.equals("photo")) out = "" + lib.savePhoto(p.get("id"), in);
                 else if (m.equals("loadShared")) out = lib.loadShared(p.get("name"));
                 else if (m.equals("saveShared")) out = "" + lib.saveShared(p.get("name"), new String(in, "UTF-8"));
                 else if (m.equals("add")) {

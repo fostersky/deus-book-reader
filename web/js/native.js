@@ -22,6 +22,9 @@ export const native = {
   remove: id => N ? N.remove(id) : dev('remove', { id }),
   save: (id, name, obj) => { const t = JSON.stringify(obj); return N ? N.save(id, name, t) : dev('save', { id, name }, t); },
   saveCover: (id, b64) => N ? N.saveCover(id, b64) : dev('cover', { id }, b64),
+  /** A cover of the reader's own making; without a picture the book gets its own one back. */
+  dress: (id, b64) => N ? N.dress(id, b64) : dev('dress', { id }, b64),
+  photo: id => N ? N.photo(id) : document.dispatchEvent(new CustomEvent('dev-photo', { detail: id })),
   loadShared: name => N ? N.loadShared(name) : dev('loadShared', { name }),
   saveShared: (name, obj) => { const t = JSON.stringify(obj); return N ? N.saveShared(name, t) : dev('saveShared', { name }, t); },
   /** {bottom, others} — which screen the app is on and whether there is another one to move to */

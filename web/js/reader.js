@@ -4,7 +4,7 @@ import { Stage, turnFor, leanOf, turnAt } from './stage.js';
 import { FlatStage } from './flatstage.js';
 import { EpubBook } from './epubbook.js';
 import { PdfBook } from './pdfbook.js';
-import { settings, shapeOf } from './settings.js';
+import { lookOf, shapeOf } from './settings.js';
 import { Clock } from './clock.js';
 
 const ease = {
@@ -13,6 +13,14 @@ const ease = {
 };
 const TURN = 720;      // one page, unhurried
 const AWAKE = 12 * 60; // seconds the screen stays on after the last page turn
+
+/** The space one page may take on a screen of W by H pixels, with S and B kept free for the stack of pages and the boards. */
+export function roomFor(W, H, two, boards) {
+  const S = Math.max(4, Math.round(H * 0.012)), B = boards ? Math.max(3, Math.round(H * 0.007)) : 0, air = boards ? 0 : Math.round(H * 0.012);
+  return { room: { w: two ? Math.floor(W / 2) - S - B - (air >> 1) : W - 2 * (S + B) - air, h: H - 2 * B - 2 * air, two, short: Math.min(W, H) }, two, S, B };
+}
+/** The page look as it stands for one shape of screen. */
+export const forShape = (look, shape) => ({ ...look, words: look.words[shape], size: look.size[shape], pages: look.pages[shape] });
 
 /** How fast a finger was going as it left the glass; a finger that had stopped counts as still. */
 function speed(p) {
@@ -62,6 +70,7 @@ export class Reader {
     this.rec = rec;
     this.view = { x: 0, y: 0, z: 1 };
     this.trail = [];
+    this.held = false;
     const book = rec.type === 'pdf' ? new PdfBook(rec) : new EpubBook(rec, $('#frames'));
     await book.open(this.hooks.askPassword);
     if (token !== this.token) { book.close(); return false; }
@@ -136,14 +145,10 @@ export class Reader {
   fit() {
     this.measureScreen();
     const { W, H, book } = this;
-    const shape = this.shape = shapeOf(W, H);
-    const two = settings.pages[shape] === 2;
-    const short = Math.min(W, H);
-    const S = this.S = Math.max(4, Math.round(H * 0.012)), B = this.B = book.boards ? Math.max(3, Math.round(H * 0.007)) : 0;
-    const air = book.boards ? 0 : Math.round(H * 0.012);
-    const room = { w: two ? Math.floor(W / 2) - S - B - (air >> 1) : W - 2 * (S + B) - air, h: H - 2 * B - 2 * air, two, short, dpr: this.dpr };
-    this.two = two;
-    const { pw, ph } = book.configure(room, { ...settings, size: settings.size[shape] });
+    const shape = this.shape = shapeOf(W, H), look = lookOf(this.rec);
+    const { room, two, S, B } = roomFor(W, H, look.pages[shape] === 2, book.boards);
+    this.S = S; this.B = B; this.two = two;
+    const { pw, ph } = book.configure(room, forShape(look, shape));
     book.cw = pw + S + B; book.ch = ph + 2 * B;
     return { pw, ph };
   }
@@ -173,6 +178,7 @@ export class Reader {
         await this.ensure(cur);
         if (token !== this.token || this.again) continue;
         this.cur = cur;
+        this.held = true; // the place stays the one that was being read, or a few changes in a row would wander back through the book
         this.drag = this.hold = null;
         this.list = [cur]; this.leaves = []; this.at = 0;
         this.geo = this.plan();
@@ -258,8 +264,8 @@ export class Reader {
     if (!book) return;
     const place = await book.placeOf(cur).catch(() => null);
     if (token !== this.token || cur !== this.cur || gen !== this.gen) return;
-    if (place && !this.held) { this.anchor = place; this.saveSoon(); }
-    this.held = false;
+    if (place && !this.held) this.anchor = place;
+    this.saveSoon();
     const keep = new Set();
     const mark = sp => { if (sp) { if (sp.left) keep.add(this.texKey(sp.left, 0)); if (sp.right) keep.add(this.texKey(sp.right, 1)); } };
     mark(cur);
@@ -352,6 +358,7 @@ export class Reader {
 
   moved(to) {
     this.cur = to;
+    this.held = false;
     if (this.view.z > 1) {
       const my = this.play(this.view.z);
       this.slide = null;

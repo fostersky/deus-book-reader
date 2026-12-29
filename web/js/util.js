@@ -63,6 +63,13 @@ export function safeJSON(s, or) {
   try { return s ? JSON.parse(s) : or; } catch { return or; }
 }
 
+const WORD = /[\p{L}\p{N}\p{M}]+(?:['\u2019.\-\u2010\u2011][\p{L}\p{N}\p{M}]+)*/gu, SIGN = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/g;
+/** How many words a text has. Chinese and Japanese don't mark theirs, so there every character counts as one. */
+export function countWords(text) {
+  const signs = (text.match(SIGN) || []).length;
+  return { signs, words: ((signs ? text.replace(SIGN, ' ') : text).match(WORD) || []).length + signs };
+}
+
 /** XML that survives the usual slips: a stray BOM, HTML entities, a bare ampersand. */
 export function parseXML(text) {
   const go = t => {

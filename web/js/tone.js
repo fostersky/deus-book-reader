@@ -1,9 +1,13 @@
-// The four papers, and how a book's own colours are carried onto them.
+// The papers, and how a book's own colours are carried onto them.
 export const PAPERS = {
   cream: { name: 'Cream', paper: [243, 234, 214], ink: [38, 29, 20], link: [122, 66, 28], edge: [214, 200, 172], dark: false },
   white: { name: 'White', paper: [250, 249, 245], ink: [24, 23, 22], link: [36, 72, 128], edge: [218, 215, 206], dark: false },
   parchment: { name: 'Parchment', paper: [226, 204, 162], ink: [51, 33, 16], link: [116, 48, 18], edge: [191, 166, 122], dark: false },
+  grey: { name: 'Gray', paper: [214, 212, 206], ink: [30, 30, 30], link: [38, 66, 116], edge: [184, 182, 176], dark: false },
+  sage: { name: 'Sage', paper: [217, 226, 203], ink: [28, 36, 24], link: [36, 84, 60], edge: [188, 199, 171], dark: false },
+  rose: { name: 'Rose', paper: [240, 218, 209], ink: [50, 27, 26], link: [132, 42, 50], edge: [213, 188, 179], dark: false },
   night: { name: 'Night', paper: [20, 18, 15], ink: [208, 196, 170], link: [222, 176, 104], edge: [44, 39, 32], dark: true },
+  black: { name: 'Black', paper: [0, 0, 0], ink: [190, 182, 165], link: [214, 169, 100], edge: [34, 31, 26], dark: true },
 };
 
 export const css = (c, a = 1) => a >= 1 ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})` : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;

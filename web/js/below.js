@@ -1,5 +1,6 @@
 import { native } from './native.js';
-import { settings } from './settings.js';
+import { lookOf, settings } from './settings.js';
+import { PAPERS } from './tone.js';
 import { spent } from './clock.js';
 
 /** Where the reader stands: page numbers, the chapter, and how far through. */
@@ -35,7 +36,7 @@ export class Below {
 
   book() {
     const r = this.reader, { rec } = r, m = rec.meta || {};
-    const scene = { view: 'book', id: rec.id, cover: `/book/${rec.id}/cover?v=${rec.cover}`, title: m.title || '', author: m.author || '', night: settings.paper === 'night', facts: null };
+    const scene = { view: 'book', id: rec.id, cover: `/book/${rec.id}/cover?v=${rec.cover}`, title: m.title || '', author: m.author || '', night: !!(PAPERS[lookOf(rec).paper] || {}).dark, facts: null };
     if (!r.isOpen || !r.book || !r.cur) return scene; // still opening
     const w = whereabouts(r), c = r.clock;
     const pages = n => `${n} page${n === 1 ? '' : 's'}`;

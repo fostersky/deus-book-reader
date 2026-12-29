@@ -86,7 +86,7 @@ export class Epub {
       const it = this.items.get(ref.getAttribute('idref'));
       if (!it || (ref.getAttribute('linear') === 'no' && !/cover/i.test(it.id + it.path))) continue;
       if (!this.real(it.path)) continue;
-      this.spine.push({ ...it, size: this.sizes[it.path] || 1, svg: /svg/.test(it.type) });
+      this.spine.push({ ...it, size: this.sizes[it.path] || 1, svg: /^image\//.test(it.type) }); // a page may be nothing but a picture
     }
     if (!this.spine.length) {
       // a package with no reading order: fall back to every page in it, by name
@@ -127,7 +127,8 @@ export class Epub {
     const first = this.spine[0];
     const guide = all(this.opf, 'reference').find(r => /cover/i.test(r.getAttribute('type') || ''));
     const named = /cover|titlepage/i.test(first.id + first.path) || (guide && resolve(this.opfPath, guide.getAttribute('href') || '').path === first.path);
-    if (first.svg || !(named || first.size < 3000)) return;
+    if (first.svg) { this.cover = first.path; return; }
+    if (!(named || first.size < 3000)) return;
     const doc = parseXML(await this.text(first.path) || '');
     const body = one(doc, 'body');
     if (!body) return;

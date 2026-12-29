@@ -7,7 +7,11 @@ An offline EPUB and PDF reader for the AYN Thor. Two facing pages, a real page t
 - Fits either screen, with two pages side by side and a page that bends and turns under your finger.
 - While you read on top, the bottom screen shows the cover, title, author, page, reading time and chapter.
 - Keeps your page and your reading time for each book.
+- Gives a book the cover you want: a photo of your own, or plain cloth with its name on it.
+- Sets the pages the way you like them, down to how many words are on each one, for every book or for one.
 - Asks for no permissions and never goes online.
+
+![Settings: a photo as the cover of a book, and the pages with a chosen number of words](docs/settings.jpg)
 
 To install it, download the APK from [Releases](../../releases) on the Thor and open it. It needs Android 8 or later.
 
@@ -26,13 +30,18 @@ How it fits together:
 - `MainActivity.java` shows a full-screen WebView. Every request the page makes is answered from inside the
   app by `Router.java`; nothing goes to the network.
 - `Library.java` keeps each book in its own folder, named after the file's own fingerprint, so adding a book
-  twice finds the first copy and its place.
+  twice finds the first copy and its place. A cover of your own never replaces the one the book came with.
 - `web/js/chapter.js` and `painter.js` let the browser lay out an EPUB chapter in columns, then paint each
   column onto paper as a page. `stage.js` bends and lights those pages when they turn.
 - `web/js/reader.js` is the open book: turning, dragging, zooming, remembering the place.
 - `LowerScreen.java` is the window on the bottom screen while Deus is on the top one. It shows `web/lower.html` and
   never takes the buttons away from the book. `web/js/below.js` decides what it says; `web/js/lower.js` draws it and
   sends touches back. The setting is `lower` in `web/js/settings.js`.
+- `web/js/studio.js` is the Settings screen. `jacket.js` draws the covers made there, and `pagelook.js` holds the
+  controls for how pages look, which the reading menu uses too. `settings.js` keeps those looks, for all books or for
+  one.
+- `web/js/epubbook.js` works out the size of the letters from the number of words asked for: it measures the longest
+  chapter once and goes by that, so the number is close but not exact.
 - `web/js/clock.js` counts reading time. The total is saved with the book's place, in its `state.json`.
 
 ## Building
@@ -75,18 +84,22 @@ For the bottom screen, open `http://127.0.0.1:<port>/app/lower.html` in a second
 tabs talk to each other as the two screens do. `dev/two.mjs` sets this up for the test scripts.
 
 Checked this way, at both Thor screen sizes and in Chromium 110 as well as a current one: opening, turning, jumping,
-adding, removing, settings, passwords, links, damaged files, the reading clock, both screens together, updating from
-1.0, and random impatient button-mashing.
+adding, removing, settings, covers, passwords, links, damaged files, the reading clock, both screens together, updating
+from 1.0 and from 1.1, and random impatient button-mashing.
 
 `dev/shell/run.sh <android.jar>` runs `MainActivity` and `LowerScreen` against stand-ins for Android's own classes:
-choosing the right screen, showing and losing the bottom window, moving between screens, opening from the icon, and
-the buttons.
+choosing the right screen, showing and losing the bottom window, moving between screens, opening from the icon,
+fetching a photo for a cover, and the buttons.
 
 Not checked: the app running on Android itself. Stand-ins only show that the code does what was intended, not that a
-real Thor behaves as expected. The file picker has only been read, never run.
+real Thor behaves as expected. The pickers for books and photos have only been read, never run.
 
 ## Versions
 
+- **1.2** A Settings screen. Each book can wear a photo or plain cloth, with the binding, title and author of your
+  choice. Pages can be set by the number of words on them, with more papers and typefaces, spacing, margins,
+  alignment and paragraph styles, for all books or for one. Fixed: the place in a book slipped back a little each time
+  the size of the text changed; books made of bare pictures were shown small in a corner.
 - **1.1** The bottom screen shows the open book's cover, title, author, page, reading time and chapter, or the shelf.
   Reading time is kept for each book. Fixed: the chapter buttons stuck where a chapter began on a right-hand page;
   the wrong chapter was named on the first page of a file holding several; tables running over a page were
@@ -96,7 +109,7 @@ real Thor behaves as expected. The file picker has only been read, never run.
 ## Other people's work inside
 
 pdf.js (Apache 2.0), Hyphen (MIT), and the typefaces IM Fell Double Pica, EB Garamond, Alegreya, Alegreya Sans,
-Literata and Atkinson Hyperlegible. Their licences sit beside them in `web/vendor` and `web/fonts`. `npm run vendor`
+Literata and Atkinson Hyperlegible. Their licenses sit beside them in `web/vendor` and `web/fonts`. `npm run vendor`
 copies them there again from the packages in `package.json`.
 
-The book in the picture is G. K. Chesterton's *Orthodoxy*, in the free edition by Standard Ebooks.
+The book in the pictures is G. K. Chesterton's *Orthodoxy*, in the free edition by Standard Ebooks.

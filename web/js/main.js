@@ -1,17 +1,18 @@
 import { $, el, sleep, safeJSON } from './util.js';
 import { native } from './native.js';
 import { Library } from './library.js';
-import { Reader } from './reader.js';
-import { label, toast, hush, ask, asking, dismiss, step, press } from './ui.js';
+import { Reader, roomFor } from './reader.js';
+import { label, toast, hush, ask, asking, dismiss, step, press, nudge } from './ui.js';
 import * as panels from './panels.js';
 import { settings, change } from './settings.js';
-import { SIZES } from './epubbook.js';
+import { stepWords } from './pagelook.js';
 import { Below, whereabouts } from './below.js';
+import { Studio } from './studio.js';
 import { spent } from './clock.js';
 
-const FIRST_GUIDE = '21962e0f88cdf00e'; // "Start Here" as it came with version 1.0
+const OLD_GUIDES = ['21962e0f88cdf00e', '9be871195e435050']; // "Start Here" as it came with versions 1.0 and 1.1
 const body = document.body, view = $('#reader');
-const lib = new Library($('#library'), open);
+const lib = new Library($('#library'), open, b => studio.open(b.id, 'book'));
 const reader = new Reader(view, {
   onChange: refresh,
   onTap: where => {
@@ -21,7 +22,9 @@ const reader = new Reader(view, {
   },
   onEnd: (dir, chapter) => toast(chapter ? 'That\u2019s the last chapter' : dir > 0 ? 'That\u2019s the last page' : 'That\u2019s the first page', { ms: 1600 }),
   askPassword: async (again, wrong) => {
+    const { token } = reader;
     const p = await ask({ title: wrong ? 'That password didn\u2019t work' : 'This PDF has a password', text: wrong ? 'Check it and try again.' : 'Type it to open the book. Deus doesn\u2019t store it.', input: true, actions: [{ label: 'Cancel', value: null }, { label: 'Open', kind: 'solid' }] });
+    if (reader.token !== token) return; // that book has been left
     if (p === null) leave(); else again(p);
   },
   onJump: offerReturn,
@@ -30,6 +33,10 @@ const reader = new Reader(view, {
   },
 });
 
+const studio = new Studio(lib, () => { reader.measureScreen(); return reader; });
+label($('#lib-set'), 'tune', 'Settings');
+$('#lib-set').onclick = () => studio.open();
+
 const below = new Below(lib, reader);
 lib.onchange = () => below.update();
 
@@ -37,6 +44,7 @@ lib.onchange = () => below.update();
 
 async function open(rec, opts) {
   if (!rec) return;
+  if (studio.busy) { await studio.busy; rec = lib.get(rec.id) || rec; } // its new cover is just being saved
   hush();
   back.hidden = true;
   view.hidden = false;
@@ -57,6 +65,7 @@ async function open(rec, opts) {
 }
 
 function leave() {
+  dismiss();
   panels.hide();
   menu(false);
   const id = reader.rec && reader.rec.id;
@@ -80,10 +89,17 @@ function menu(on) {
 
 label($('#r-back'), 'back', 'Library');
 label($('#r-toc'), 'toc', 'Contents');
-label($('#r-look'), 'look', 'Text');
+label($('#r-look'), 'look', 'Pages');
 $('#r-back').onclick = leave;
 $('#r-toc').onclick = () => panels.contents(reader, p => { menu(false); reader.goTo(p); });
-$('#r-look').onclick = () => panels.look(reader, () => reader.relayout());
+$('#r-look').onclick = () => panels.look(onPage());
+/** The open book, for the controls that change how its pages look. */
+const onPage = () => ({
+  rec: reader.rec, shape: reader.shape, book: reader.book,
+  room: two => roomFor(reader.W, reader.H, two, reader.book.boards).room,
+  apply: () => reader.relayout(),
+  startLeft: v => { reader.rec.state = { ...(reader.rec.state || {}), startLeft: v }; reader.saveSoon(); },
+});
 
 // After following a link or jumping, a way back is offered for a little while.
 const back = $('#r-return');
@@ -113,7 +129,6 @@ function refresh() {
   below.update();
   if (!menuUp()) return;
   $('#r-title').textContent = b.title;
-  $('#r-look').lastChild.textContent = b.kind === 'epub' && !b.fixed ? 'Text' : 'Page';
   if (sliding) return;
   const w = whereabouts(reader), f = w.through, of = w.total ? ` of ${w.total}` : '';
   slider.value = Math.round(f * 1000);
@@ -154,7 +169,7 @@ async function bottomScreen() {
 
 // Fingers on the bottom screen.
 native.on('lower', ev => {
-  if (ev.act === 'open') { const b = lib.get(ev.id); if (b && !isReading()) { dismiss(); lib.load(b.id); open(lib.get(b.id)); } }
+  if (ev.act === 'open') { const b = lib.get(ev.id); if (b && !isReading()) { dismiss(); studio.close(); lib.load(b.id); open(lib.get(b.id)); } }
   if (ev.act === 'hide') {
     change({ lower: false });
     below.update();
@@ -162,7 +177,8 @@ native.on('lower', ev => {
   }
 });
 // Opened from its icon on the bottom screen: just the books.
-native.on('home', () => { dismiss(); if (isReading()) leave(); });
+native.on('home', () => { dismiss(); studio.close(); if (isReading()) leave(); });
+native.on('photo', ev => { if (ev.ok && isReading()) leave(); studio.photo(ev); });
 native.on('nolower', () => toast('Android didn\u2019t let Deus use the bottom screen', { ms: 5000 }));
 native.on('noscreen', () => ask({ title: 'Android didn\u2019t move the app', text: 'Hold the Deus icon on your home screen, tap Screen Launch and choose the screen you want.', actions: [{ label: 'OK', kind: 'solid', value: true }] }));
 
@@ -185,9 +201,11 @@ native.on('key', ({ name, repeat }) => {
   if (layer) {
     if (name === 'back') return asking() ? dismiss() : panels.hide();
     if (name === 'ok') return press();
+    if ((name === 'left' || name === 'right') && nudge(name === 'left' ? -1 : 1, repeat)) return;
     if (/^(up|down|left|right)$/.test(name)) step(layer, name);
     return;
   }
+  if (studio.shown) return studio.key(name, repeat);
   if (isReading()) { if (reader.isOpen) reader.wake(); return readerKey(name, repeat); }
   libraryKey(name, repeat);
 });
@@ -216,9 +234,7 @@ function readerKey(name, repeat) {
       if (reader.view.z > 1) { reader.walk(-d); break; }
       if (repeat) break;
       if (b.kind === 'epub' && !b.fixed) {
-        const n = Math.min(SIZES.length - 1, Math.max(0, settings.size[reader.shape] + d));
-        change({ size: { ...settings.size, [reader.shape]: n } });
-        toast(`Text size ${Math.round(SIZES[n] * 100)}%`, { ms: 900 });
+        toast(`About ${stepWords(onPage(), -d)} ${b.body.signs ? 'characters' : 'words'} on a page`, { ms: 1200 });
         reader.relayout();
       } else reader.closer();
       break;
@@ -251,6 +267,7 @@ function libraryKey(name, repeat) {
 native.on('back', () => {
   if (asking()) { dismiss(); return true; }
   if (panels.hide()) return true;
+  if (studio.shown) { studio.key('back'); return true; }
   if (isReading()) { if (menuUp()) menu(false); else if (reader.view.z > 1) reader.farther(); else leave(); return true; }
   if ($('#library').classList.contains('all')) { lib.showAll(false); return true; }
   return false;
@@ -260,7 +277,7 @@ addEventListener('pointerdown', () => body.classList.remove('pad'), true);
 
 // A keyboard works too.
 addEventListener('keydown', e => {
-  if (e.target.type === 'password') return;
+  if (/^(password|text)$/.test(e.target.type) && e.key !== 'Escape') return;
   const k = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', ' ': isReading() && !menuUp() ? 'right' : 'ok', Escape: 'back', Backspace: 'back', PageDown: 'r1', PageUp: 'l1', m: 'menu', c: 'x', t: 'y' }[e.key];
   if (!k) return;
   e.preventDefault();
@@ -288,6 +305,8 @@ async function arrive(b) {
   if (isReading() && !b.open) { lib.load(first); return lib.report(good, [...b.bad, ...bad], b.old.length); }
   if (b.open && first && !b.bad.length && !bad.length) {
     if (isReading()) leave();
+    dismiss();
+    studio.close();
     lib.load(first);
     return open(lib.get(first));
   }
@@ -297,7 +316,7 @@ async function arrive(b) {
 
 // -------------------------------------------------------------------- starting up
 
-addEventListener('visibilitychange', () => { if (document.hidden) reader.saveNow(); });
+addEventListener('visibilitychange', () => { if (document.hidden) { reader.saveNow(); studio.keep(); } });
 addEventListener('pagehide', () => reader.saveNow());
 
 (async () => {
@@ -307,11 +326,11 @@ addEventListener('pagehide', () => reader.saveNow());
   // The very first time, leave one short book that explains the rest. After an update, a copy that is still
   // on the shelf makes way for the new edition.
   const seeded = safeJSON(native.loadShared('seeded'), null);
-  if (!seeded || seeded.v < 2) {
-    const kept = seeded && native.list().some(b => b.id === FIRST_GUIDE);
-    if (kept) native.remove(FIRST_GUIDE);
-    if (kept || !seeded) native.addBundled('guide.epub');
-    native.saveShared('seeded', { v: 2 });
+  if (!seeded || seeded.v < 3) {
+    const kept = seeded ? native.list().filter(b => OLD_GUIDES.includes(b.id)) : [];
+    for (const b of kept) native.remove(b.id);
+    if (kept.length || !seeded) native.addBundled('guide.epub');
+    native.saveShared('seeded', { v: 3 });
   }
   const left = lib.unprepared();
   if (left.length) { await lib.take(left); hush(); }
@@ -324,4 +343,4 @@ addEventListener('pagehide', () => reader.saveNow());
   native.ready();
 })();
 
-window.app = { lib, reader, settings, below, open, leave, menu, panels, el, safeJSON };
+window.app = { studio, lib, reader, settings, below, open, leave, menu, panels, el, safeJSON };
