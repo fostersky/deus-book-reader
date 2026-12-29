@@ -1,0 +1,175 @@
+package app.deus.reader;
+
+import android.app.Activity;
+import android.app.Presentation;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.hardware.display.DisplayManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.view.Display;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.webkit.WebView;
+import java.nio.file.Files;
+import java.util.*;
+
+/** Takes the app's real Android code through what a Thor puts it through, on stand-ins for Android itself. */
+public class ShellTest {
+    static int bad, good;
+    static Display top, ghost, low;
+
+    static void is(String what, Object got, Object want) {
+        boolean ok = Objects.equals(got, want);
+        if (ok) good++; else bad++;
+        System.out.println((ok ? "  ok   " : "  BAD  ") + what + (ok ? "" : "   got: " + got + "   wanted: " + want));
+    }
+    static WebView page(String part) { WebView w = null; for (WebView v : WebView.all) if (!v.dead && v.url != null && v.url.contains(part)) w = v; return w; }
+    static WebView main() { return page("index.html"); }
+    static WebView lower() { return page("lower.html"); }
+    static String last(WebView w) { return w == null ? "no page" : w.ran.isEmpty() ? "nothing" : w.ran.get(w.ran.size() - 1); }
+    static long heard(WebView w, String s) { return w.ran.stream().filter(x -> x.contains(s)).count(); }
+    static MainActivity.Bridge bridge() { return (MainActivity.Bridge) main().bridges.get("DeusNative"); }
+    static LowerScreen.Bridge below() { return (LowerScreen.Bridge) lower().bridges.get("DeusLower"); }
+    static int windows() { int n = 0; for (Presentation p : Presentation.all) if (p.showing) n++; return n; }
+    static Presentation window() { Presentation w = null; for (Presentation p : Presentation.all) if (p.showing) w = p; return w; }
+
+    static MainActivity launch(Display on, Bundle saved) {
+        Activity.startOn = on;
+        MainActivity a = new MainActivity();
+        a.onCreate(saved);
+        a.onStart();
+        a.onWindowFocusChanged(true);
+        Handler.pass(50);
+        return a;
+    }
+    /** What Android does when a running activity is carried to another display and asks to be made again. */
+    static MainActivity carry(MainActivity a, Display to, Intent icon, boolean iconFirst) {
+        if (icon != null && iconFirst) a.onNewIntent(icon);
+        a.display = to;
+        a.onConfigurationChanged(new Configuration());
+        is("a new screen makes a new page", a.recreated, true);
+        Bundle saved = new Bundle();
+        a.onStop(); a.onSaveInstanceState(saved); a.onDestroy();
+        MainActivity b = launch(to, saved);
+        if (icon != null && !iconFirst) { b.onNewIntent(icon); Handler.pass(50); }
+        return b;
+    }
+    static void open(String scene) { bridge().ready(); bridge().lower(scene); Handler.pass(20); if (lower() != null) below().ready(); Handler.pass(20); }
+    static KeyEvent down(int code) { return new KeyEvent(0, code, 0); }
+
+    static final String SHELF = "{\"view\":\"shelf\"}", BOOK = "{\"view\":\"book\"}", ID = "0f1b2ee7e2604b21";
+
+    public static void main(String[] x) throws Exception {
+        Activity.files = Files.createTempDirectory("deus").toFile();
+        top = new Display(0, "Built-in Screen", 1920, 1080, 0);
+        ghost = new Display(2, "Built-in Screen", 1920, 1080, 8); // the one nobody sees
+        low = new Display(4, "HDMI Screen", 1240, 1080, 8);
+        DisplayManager.all.addAll(Arrays.asList(top, ghost, low));
+
+        System.out.println("Opened on the top screen");
+        MainActivity a = launch(top, null);
+        is("loads the shelf", main().url, "https://appassets.androidplatform.net/app/index.html");
+        is("nothing below until the app says so", windows(), 0);
+        is("knows it is on top, with another screen", bridge().screen(), "{\"bottom\":false,\"others\":1}");
+        bridge().ready(); bridge().lower(SHELF); Handler.pass(20);
+        is("one window opens", windows(), 1);
+        is("on the real bottom screen, not the hidden one", window().getDisplay().id, 4);
+        is("it can't take the buttons away", (window().window.flags & 8) != 0, true);
+        is("says nothing before its page is ready", last(lower()), "nothing");
+        below().ready(); Handler.pass(20);
+        is("then shows the shelf", last(lower()), "window.lower&&lower.show(" + SHELF + ")");
+        bridge().lower(BOOK); Handler.pass(20);
+        is("a book opens: same window, new contents", windows() + " " + last(lower()), "1 window.lower&&lower.show(" + BOOK + ")");
+        below().tell("{\"type\":\"lower\",\"act\":\"hide\"}"); Handler.pass(20);
+        is("a finger below reaches the page on top", last(main()), "window.deus&&deus.on({\"type\":\"lower\",\"act\":\"hide\"})");
+        bridge().keepOn(true); Handler.pass(20);
+        is("both screens stay lit while reading", ((a.window.flags & 128) != 0) + " " + ((window().window.flags & 128) != 0), "true true");
+        bridge().lower(""); Handler.pass(20);
+        is("turned off in the settings: window gone", windows() + " " + (lower() == null), "0 true");
+        bridge().lower(BOOK); Handler.pass(20); below().ready(); Handler.pass(20);
+        is("and on again", windows(), 1);
+
+        System.out.println("The bottom screen comes and goes");
+        low.state = 1; DisplayManager.changed(4); DisplayManager.changed(4); Handler.pass(400);
+        is("switched off: window gone", windows(), 0);
+        low.state = 2; DisplayManager.changed(4); Handler.pass(400);
+        is("switched on: back", windows(), 1);
+        below().ready(); Handler.pass(20); is("  with the same book", last(lower()), "window.lower&&lower.show(" + BOOK + ")");
+        Handler.pass(10000); window().dismiss(); Handler.pass(1000);
+        is("Android takes it down: it returns", windows(), 1);
+        for (int i = 0; i < 8; i++) { if (window() != null) window().dismiss(); Handler.pass(1000); }
+        is("taken down again and again: it gives up", windows(), 0);
+        is("  and says so once", heard(main(), "nolower"), 1L);
+
+        System.out.println("Leaving and coming back");
+        a.onStop(); a.onStart(); Handler.pass(100);
+        is("coming back tries afresh", windows(), 1);
+        a.onStop(); is("home button: window gone, page asleep", windows() + " " + main().paused, "0 true");
+        a.onStart(); Handler.pass(50); is("back again", windows() + " " + main().paused, "1 false");
+        low.refuses = true; a.onStop(); a.onStart(); int t0 = Presentation.tries; Handler.pass(20000);
+        is("a screen that refuses windows is tried a few times only", windows() + " " + (Presentation.tries - t0 <= 4), "0 true");
+        low.refuses = false; a.onStop(); a.onStart(); Handler.pass(50); is("fine again later", windows(), 1);
+
+        System.out.println("Select moves Deus and the open book to the bottom");
+        bridge().reading(ID); bridge().swapScreen(); Handler.pass(20);
+        is("the bottom is cleared first", windows(), 0);
+        is("Android is asked for display 4", Activity.startedOn, 4);
+        Intent ours = Activity.started.get(Activity.started.size() - 1);
+        a = carry(a, low, ours, true);
+        is("the same book opens there", main().url, "https://appassets.androidplatform.net/app/index.html?open=" + ID);
+        is("knows it is below now", bridge().screen(), "{\"bottom\":true,\"others\":1}");
+        open(BOOK); is("nothing extra appears on either screen", windows(), 0);
+        Handler.pass(3000); is("no complaint about the move", heard(main(), "noscreen"), 0L);
+        is("the way back leads to the top screen", target(), 0);
+        a = carry(a, top, Activity.started.get(Activity.started.size() - 1), true);
+        is("back on top with the book", main().url.endsWith("?open=" + ID), true);
+        open(BOOK); is("and the details are below again", windows(), 1);
+
+        System.out.println("Opened from its icon on the bottom screen while a book is open on top");
+        bridge().reading(ID);
+        a = carry(a, low, new Intent(Intent.ACTION_MAIN), true);
+        is("just the books (icon heard first)", main().url, "https://appassets.androidplatform.net/app/index.html");
+        Handler.pass(10000); bridge().swapScreen(); Handler.pass(20);
+        a = carry(a, top, Activity.started.get(Activity.started.size() - 1), true); open(BOOK); bridge().reading(ID); Handler.pass(10000);
+        a = carry(a, low, new Intent(Intent.ACTION_MAIN), false); bridge().ready(); Handler.pass(20);
+        is("just the books (screen change first)", heard(main(), "\"type\":\"home\""), 1L);
+        bridge().reading(ID); Handler.pass(10000); a.onStop(); a.onNewIntent(new Intent(Intent.ACTION_MAIN)); a.onStart(); Handler.pass(20);
+        is("icon again, already on the bottom: the books", heard(main(), "\"type\":\"home\""), 2L);
+
+        System.out.println("A move that Android refuses");
+        Handler.pass(10000); bridge().swapScreen(); Handler.pass(20); a = carry(a, top, Activity.started.get(Activity.started.size() - 1), true); open(SHELF);
+        is("window up", windows(), 1);
+        bridge().swapScreen(); Handler.pass(20); is("cleared for the move", windows(), 0);
+        Handler.pass(2000); is("still here: it says so, and the window returns", heard(main(), "noscreen") + " " + windows(), "1 1");
+        a.onNewIntent(new Intent(Intent.ACTION_MAIN)); Handler.pass(50); is("icon on the top screen keeps things as they are", heard(main(), "\"type\":\"home\""), 0L);
+
+        System.out.println("The system closes the page views to get its memory back");
+        bridge().reading(ID); WebView m = main(), l = lower();
+        is("both are handled", m.client.onRenderProcessGone(m, null) + " " + l.client.onRenderProcessGone(l, null), "true true");
+        Handler.pass(2000);
+        is("the book comes back", main() != m && main().url.endsWith("?open=" + ID), true); is("old views are closed", m.dead + " " + l.dead, "true true");
+        open(BOOK); is("and so does the bottom screen", windows(), 1);
+
+        System.out.println("Buttons");
+        main().ran.clear();
+        a.dispatchKeyEvent(down(103)); is("R1", last(main()), "window.deus&&deus.key('r1',0)");
+        a.dispatchKeyEvent(down(102)); is("L1", last(main()), "window.deus&&deus.key('l1',0)");
+        a.dispatchKeyEvent(down(109)); is("Select", last(main()), "window.deus&&deus.key('select',0)");
+        a.dispatchGenericMotionEvent(new MotionEvent().set(22, 1f)); is("R2 pulled, as an axis", last(main()), "window.deus&&deus.key('r2',0)");
+        int n = main().ran.size(); a.dispatchKeyEvent(down(105)); is("the same pull as a button counts once", main().ran.size(), n);
+        Handler.pass(1000); a.dispatchKeyEvent(down(105)); is("R2 again", main().ran.size(), n + 1);
+        a.dispatchGenericMotionEvent(new MotionEvent().set(15, 1f)); is("D-pad right, as an axis", last(main()), "window.deus&&deus.key('right',0)");
+        n = main().ran.size(); Handler.pass(1000); is("held: repeats", main().ran.size() > n + 2, true);
+        a.dispatchGenericMotionEvent(new MotionEvent()); n = main().ran.size(); Handler.pass(1000); is("let go: stops", main().ran.size(), n);
+        a.onBackPressed(); is("back button asks the page first", last(main()), "!!(window.deus&&deus.back())");
+
+        System.out.println("Closing");
+        a.onStop(); a.onDestroy(); Handler.pass(5000);
+        int alive = 0; for (WebView w : WebView.all) if (!w.dead) alive++;
+        is("no window and no page view left behind", windows() + " " + alive, "0 0"); is("no display listener left", DisplayManager.listeners.size(), 0);
+        System.out.println(bad == 0 ? "\nall " + good + " right" : "\n" + bad + " WRONG of " + (bad + good));
+    }
+    static int target() { bridge().swapScreen(); Handler.pass(20); return Activity.startedOn; }
+}

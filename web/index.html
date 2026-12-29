@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; form-action 'none'">
+<title>Deus Book Reader</title>
+<link rel="stylesheet" href="/app/fonts/fonts.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+<main id="library">
+  <div class="beam" aria-hidden="true"><i></i></div>
+  <header class="top">
+    <h1 class="mark"><span class="deus">DEUS</span><span class="sub">Book Reader</span></h1>
+    <nav class="tools">
+      <button id="lib-swap" class="quiet"></button>
+      <button id="lib-view" class="quiet"></button>
+      <button id="lib-add" class="solid"></button>
+    </nav>
+  </header>
+  <div id="shelf" tabindex="0" role="listbox" aria-label="Your books"></div>
+  <section id="plate" aria-live="polite"></section>
+  <div id="grid" hidden></div>
+</main>
+
+<div id="reader" hidden>
+  <canvas id="stage"></canvas>
+  <header id="bar-top" class="bar">
+    <button id="r-back" class="quiet"></button>
+    <p id="r-title"></p>
+    <button id="r-toc" class="quiet"></button>
+    <button id="r-look" class="quiet"></button>
+    <button id="r-swap" class="quiet"></button>
+  </header>
+  <footer id="bar-foot" class="bar">
+    <div class="where"><span id="r-section"></span><span id="r-time"></span><span id="r-page"></span></div>
+    <input id="r-slider" type="range" min="0" max="1000" value="0" aria-label="Place in the book">
+  </footer>
+  <button id="r-return" hidden></button>
+  <aside id="sheet" hidden></aside>
+</div>
+
+<div id="veil" hidden></div>
+<div id="dialog" hidden role="dialog" aria-modal="true"></div>
+<div id="toast" role="status" hidden></div>
+<div id="frames" aria-hidden="true"></div>
+<script type="module" src="/app/js/main.js"></script>
+</body>
+</html>

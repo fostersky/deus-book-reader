@@ -1,0 +1,24 @@
+// Both pages in Chromium 110, the oldest engine a Thor is likely to have; then Deus on the bottom screen.
+import fs from 'node:fs';
+const D = process.env.OLD_CHROME; // a folder with Chromium 110 and a playwright-core of its time
+const pw = (await import(`${D}/node_modules/playwright-core/index.js`)).default;
+const b = await pw.chromium.launch({ executablePath: `${D}/chromium`, args: ['--no-sandbox', '--headless', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], env: { ...process.env, LD_LIBRARY_PATH: `${D}/lib:${D}` } });
+console.log('engine', b.version());
+const ctx = await b.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2, hasTouch: true, bypassCSP: true }); const bad = [];
+const watch = (p, n) => { p.on('pageerror', e => { bad.push(e.message); console.log(n, 'pageerror', e.message); }); p.on('console', m => { if (m.type() === 'error' && !/sandboxed/.test(m.text())) { bad.push(m.text()); console.log(n, 'error', m.text().slice(0, 200)); } }); };
+const p = await ctx.newPage(); watch(p, 'top'); await p.goto('http://127.0.0.1:8203/app/index.html'); await p.waitForFunction(() => document.body.classList.contains('up'));
+const q = await ctx.newPage(); watch(q, 'bottom'); await q.setViewportSize({ width: 620, height: 540 }); await q.goto('http://127.0.0.1:8203/app/lower.html'); await q.waitForFunction(() => document.body.classList.contains('up')); await q.waitForTimeout(600);
+await q.screenshot({ path: '/tmp/h0.png' });
+await q.locator('.card', { hasText: 'Orthodoxy' }).tap(); await p.waitForFunction(() => app.reader.isOpen && !app.reader.leaves.length && !app.reader.queue.busy, null, { timeout: 40000 });
+await p.evaluate(() => app.reader.goTo(app.reader.book.placeAt(0.4))); await p.waitForTimeout(3000); await q.waitForTimeout(300);
+await q.screenshot({ path: '/tmp/h1.png' }); await p.evaluate(() => app.menu(true)); await p.waitForTimeout(500); await p.screenshot({ path: '/tmp/h2.png' });
+await p.evaluate(() => { document.querySelector('#r-swap').click(); }); await p.waitForTimeout(400); await p.screenshot({ path: '/tmp/h3.png' });
+console.log('errors:', bad.length);
+// Deus itself on the bottom screen: nothing is sent, the button moves the app at once, no question asked
+const r = await ctx.newPage(); watch(r, 'app below'); await r.setViewportSize({ width: 620, height: 540 }); await r.addInitScript(() => { window.__screen = '{"bottom":true,"others":1}'; window.swaps = 0; document.addEventListener('dev-swap', () => window.swaps++); });
+await r.goto('http://127.0.0.1:8203/app/index.html'); await r.waitForFunction(() => document.body.classList.contains('up')); await r.waitForTimeout(500);
+console.log('on the bottom, says:', JSON.stringify(await r.evaluate(() => app.below.said)), 'shows', await r.evaluate(() => [document.body.classList.contains('reading') ? 'a book' : 'the shelf', app.lib.books.length + ' books']));
+await r.click('#lib-swap'); await r.waitForTimeout(200); console.log('button there:', await r.evaluate(() => [document.querySelector('#lib-swap').getAttribute('aria-label'), 'moves', window.swaps, 'dialog', !document.querySelector('#dialog').hidden]));
+await r.screenshot({ path: '/tmp/h4.png' });
+fs.writeFileSync('/tmp/shots.txt', [0, 1, 2, 3, 4].map(i => `/tmp/h${i}.png`).join('\n') + '\n');
+await b.close();

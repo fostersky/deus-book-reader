@@ -1,0 +1,975 @@
+package app.deus.reader;
+
+import android.app.Activity;
+import android.app.ActivityOptions;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.res.AssetManager;
+import android.content.res.Configuration;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
+import android.hardware.display.DisplayManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import android.util.Log;
+import android.view.Display;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The window around the reader. The pages themselves live in assets/www; this class gives them the
+ * things only Android can: files, both screens, the console's buttons and a full-screen window.
+ */
+public final class MainActivity extends Activity {
+
+    private static final String TAG = "Deus";
+    /** Never reaches the network: every request to it is answered by {@link Router}. */
+    static final String HOST = "appassets.androidplatform.net";
+    private static final int PICK = 41;
+    private static final String MOVE = "move"; // marks our own step to the other screen
+
+    // Shared by every instance of the activity, since moving between screens makes a new one.
+    private static Library library;
+    private static Router router;
+    private static final ExecutorService files = Executors.newSingleThreadExecutor();
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final List<String> waiting = new ArrayList<String>();
+    private static WeakReference<MainActivity> current = new WeakReference<MainActivity>(null);
+    private static long iconUsed = -60000; // when Deus was last opened from its icon while already running
+
+    private FrameLayout root;
+    private WebView web;
+    private boolean pageReady;
+    private volatile String openBook = "";
+    private volatile boolean typing;
+    private int displayId;
+    private int density;
+    private long lastGone;        // when the page view was last closed under us
+    private String heading;       // direction the stick or D-pad is held in
+    private int held;             // how many times it has repeated
+    private boolean leftIn;       // L2 and R2, on controllers that only say how far they are pulled
+    private boolean rightIn;
+    private boolean triggersAreKeys;
+    private long pulled;
+
+    private LowerScreen lower;       // the page on the bottom screen, while Deus is on the top one
+    private String lowerSays = "";   // what the app wants shown there; empty to leave that screen alone
+    private int lowerFailed;
+    private long lowerSince;
+    private boolean inFront;
+    private boolean moving;
+    private boolean staysOn;
+    private String screensWere = "";
+
+    // ------------------------------------------------------------------ life
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        if (library == null) {
+            if (Build.VERSION.SDK_INT >= 34) Newer.allowOddZipNames();
+            final AssetManager assets = getApplicationContext().getAssets();
+            library = new Library(getFilesDir());
+            router = new Router(new Router.Assets() {
+                @Override
+                public InputStream open(String path) throws IOException {
+                    return assets.open("www/" + path);
+                }
+            }, library);
+        }
+        current = new WeakReference<MainActivity>(this);
+        displayId = displayNow();
+        density = getResources().getConfiguration().densityDpi;
+
+        Window w = getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                claimEdges();
+            }
+        });
+        setContentView(root);
+        hideBars();
+
+        String reopen = saved == null ? "" : saved.getString("book", "");
+        // opened onto the bottom screen, Deus shows the books there, whatever was open on the top one
+        if (SystemClock.elapsedRealtime() - iconUsed < 3000 && isLower(otherDisplay())) reopen = "";
+        openBook = Library.isId(reopen) ? reopen : ""; // known from the start, in case of another move at once
+        showPage(reopen);
+        if (saved == null) take(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (Intent.ACTION_MAIN.equals(intent.getAction()) && !intent.getBooleanExtra(MOVE, false)) {
+            // Android may report the new screen before or after this; onCreate deals with the other order
+            iconUsed = SystemClock.elapsedRealtime();
+            if (isLower(otherDisplay())) tell("{\"type\":\"home\"}");
+        }
+        take(intent);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("book", openBook);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        inFront = true;
+        lowerFailed = 0;
+        if (web != null) web.onResume();
+        DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        if (dm != null) dm.registerDisplayListener(screens, main);
+        syncLower();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        inFront = false;
+        DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        if (dm != null) dm.unregisterDisplayListener(screens);
+        main.removeCallbacks(screensSettled);
+        syncLower();
+        if (web != null) web.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacks(repeat);
+        dropPage();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) {
+            hideBars();
+            if (web != null) web.requestFocus();
+        } else {
+            heading = null;
+            main.removeCallbacks(repeat);
+        }
+    }
+
+    /** Moving to the other screen changes size and sharpness at once; a new page view gets both right. */
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (displayNow() != displayId || c.densityDpi != density) recreate();
+        else hideBars();
+    }
+
+    private void hideBars() {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+            WindowInsetsController c = w.getDecorView().getWindowInsetsController();
+            if (c != null) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(WindowInsets.Type.systemBars());
+            }
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    /** While a book is open, a swipe from the very edge of the screen takes hold of a page. */
+    private void claimEdges() {
+        if (Build.VERSION.SDK_INT < 29 || root == null) return;
+        List<Rect> mine = new ArrayList<Rect>();
+        if (!openBook.isEmpty()) mine.add(new Rect(0, 0, root.getWidth(), root.getHeight()));
+        root.setSystemGestureExclusionRects(mine);
+    }
+
+    // ------------------------------------------------------------------ the page
+
+    private void showPage(String book) {
+        dropPage();
+        pageReady = false;
+        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) {
+                return answer(r); // requests made by the PDF engine's background worker come this way
+            }
+        });
+        web = newPage(this);
+        web.addJavascriptInterface(new Bridge(), "DeusNative");
+        web.setWebViewClient(new Pages());
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        web.loadUrl("https://" + HOST + "/app/index.html"
+                + (Library.isId(book) ? "?open=" + book : ""));
+        web.requestFocus();
+    }
+
+    /** A page view with nothing of the browser left about it. Both screens use one. */
+    static WebView newPage(Context c) {
+        WebView web = new WebView(c);
+        web.setBackgroundColor(Color.BLACK);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.setHapticFeedbackEnabled(false);
+        web.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                return true; // no text-selection handles over the pages
+            }
+        });
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setGeolocationEnabled(false);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(false);
+        s.setTextZoom(100);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        s.setSafeBrowsingEnabled(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        if (Build.VERSION.SDK_INT >= 29) web.setForceDarkAllowed(false);
+        if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
+        else if (Build.VERSION.SDK_INT >= 29) s.setForceDark(WebSettings.FORCE_DARK_OFF);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.i(TAG, m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                return true;
+            }
+        });
+        return web;
+    }
+
+    private void dropPage() {
+        lowerSays = ""; // whatever it said belonged to the page that is going
+        syncLower();
+        if (web == null) return;
+        WebView old = web;
+        web = null;
+        pageReady = false;
+        root.removeView(old);
+        old.removeJavascriptInterface("DeusNative");
+        old.destroy();
+    }
+
+    static WebResourceResponse answer(WebResourceRequest r) {
+        Uri u = r.getUrl();
+        String scheme = u.getScheme();
+        if ("data".equals(scheme) || "blob".equals(scheme)) return null;
+        Router.Reply a;
+        try {
+            a = HOST.equals(u.getHost())
+                    ? router.handle(u.getEncodedPath(), u.getEncodedQuery()) : Router.missing();
+        } catch (OutOfMemoryError e) {
+            Log.w(TAG, "too big to load: " + u.getPath());
+            a = Router.missing();
+        }
+        return new WebResourceResponse(a.mime, a.charset, a.status, a.reason, a.headers, a.body);
+    }
+
+    private final class Pages extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            return answer(r);
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            return !HOST.equals(r.getUrl().getHost()); // books can't lead the app away from itself
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            // Usually the system wanting its memory back. Reopen the book, unless the book is the trouble.
+            Log.w(TAG, "page view was closed by the system, starting it again");
+            long now = SystemClock.elapsedRealtime();
+            final boolean again = now - lastGone < 30000;
+            lastGone = now;
+            final WebView gone = v;
+            main.post(new Runnable() { // after the bottom screen's page has had the same news
+                @Override
+                public void run() {
+                    if (gone == web) showPage(again ? "" : openBook);
+                }
+            });
+            return true;
+        }
+    }
+
+    static void onMain(Runnable r) {
+        main.post(r);
+    }
+
+    /** Hands an event to the page, or keeps it until the page is there to hear it. */
+    static void tell(final String json) {
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                MainActivity a = current.get();
+                if (a != null && a.pageReady && a.web != null) a.run("deus.on(" + json + ")");
+                else waiting.add(json);
+            }
+        });
+    }
+
+    private void run(String js) {
+        if (web != null) web.evaluateJavascript("window.deus&&" + js, null);
+    }
+
+    // ------------------------------------------------------------------ what the page may ask for
+
+    public final class Bridge {
+        @JavascriptInterface
+        public String list() {
+            return library.list();
+        }
+
+        @JavascriptInterface
+        public void pick() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    choose();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void remove(String id) {
+            library.remove(id);
+        }
+
+        @JavascriptInterface
+        public boolean save(String id, String name, String text) {
+            return library.saveNote(id, name, text);
+        }
+
+        @JavascriptInterface
+        public boolean saveCover(String id, String base64) {
+            try {
+                return library.saveCover(id, Base64.decode(base64, Base64.DEFAULT));
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String loadShared(String name) {
+            return library.loadShared(name);
+        }
+
+        @JavascriptInterface
+        public boolean saveShared(String name, String text) {
+            return library.saveShared(name, text);
+        }
+
+        /** Adds a book that ships inside the app. */
+        @JavascriptInterface
+        public String addBundled(String name) {
+            if (!name.matches("[a-z]+\\.epub")) return "";
+            try {
+                InputStream in = getAssets().open("www/" + name);
+                try {
+                    return library.add(in, name, null).id;
+                } finally {
+                    in.close();
+                }
+            } catch (IOException e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public String screen() {
+            Display other = otherDisplay();
+            return "{\"bottom\":" + isLower(other) + ",\"others\":" + (other == null ? 0 : 1) + "}";
+        }
+
+        @JavascriptInterface
+        public void swapScreen() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    moveToOtherScreen();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void keepOn(final boolean on) {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (on == staysOn) return;
+                    staysOn = on;
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    if (lower != null) lower.keepOn(on);
+                }
+            });
+        }
+
+        /** What the bottom screen should show, or an empty string to leave it to other apps. */
+        @JavascriptInterface
+        public void lower(final String json) {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    lowerSays = json == null ? "" : json;
+                    syncLower();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void reading(String id) {
+            openBook = Library.isId(id) ? id : "";
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    claimEdges();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void typing(boolean on) {
+            typing = on;
+        }
+
+        @JavascriptInterface
+        public void openUrl(final String url) {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    Uri u = Uri.parse(url);
+                    String s = u.getScheme();
+                    if (!"https".equals(s) && !"http".equals(s) && !"mailto".equals(s)) return;
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (ActivityNotFoundException e) {
+                        Log.w(TAG, "nothing can open links here");
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void leave() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    moveTaskToBack(true);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void ready() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    pageReady = true;
+                    List<String> now = new ArrayList<String>(waiting);
+                    waiting.clear();
+                    for (String json : now) MainActivity.this.run("deus.on(" + json + ")");
+                }
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ adding books
+
+    private void choose() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/epub+zip", "application/pdf",
+            "application/x-pdf", "application/octet-stream"});
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(i, PICK);
+        } catch (ActivityNotFoundException e) {
+            Intent g = new Intent(Intent.ACTION_GET_CONTENT);
+            g.addCategory(Intent.CATEGORY_OPENABLE);
+            g.setType("*/*");
+            g.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try {
+                startActivityForResult(g, PICK);
+            } catch (ActivityNotFoundException none) {
+                Log.w(TAG, "no file picker on this device");
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK || result != RESULT_OK || data == null) return;
+        List<Uri> uris = new ArrayList<Uri>();
+        ClipData many = data.getClipData();
+        if (many != null) {
+            for (int i = 0; i < many.getItemCount(); i++) {
+                if (many.getItemAt(i).getUri() != null) uris.add(many.getItemAt(i).getUri());
+            }
+        } else if (data.getData() != null) uris.add(data.getData());
+        bring(uris, false);
+    }
+
+    /** "Open with" and "Share" from a file manager, browser or mail. */
+    private void take(Intent i) {
+        if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        List<Uri> uris = new ArrayList<Uri>();
+        String a = i.getAction();
+        if (Intent.ACTION_VIEW.equals(a) && i.getData() != null) uris.add(i.getData());
+        else if (Intent.ACTION_SEND.equals(a)) {
+            Object one = i.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (one instanceof Uri) uris.add((Uri) one);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(a)) {
+            ArrayList<?> all = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (all != null) for (Object o : all) if (o instanceof Uri) uris.add((Uri) o);
+        }
+        if (!uris.isEmpty()) bring(uris, uris.size() == 1);
+    }
+
+    private void bring(final List<Uri> uris, final boolean openIt) {
+        if (uris.isEmpty()) return;
+        final Context app = getApplicationContext();
+        final Context here = this; // holds the permission to read what was picked
+        tell("{\"type\":\"import\",\"stage\":\"start\",\"total\":" + uris.size() + ",\"open\":" + openIt + "}");
+        files.execute(new Runnable() {
+            @Override
+            public void run() {
+                for (int n = 0; n < uris.size(); n++) bringOne(here, uris.get(n), n);
+                tell("{\"type\":\"import\",\"stage\":\"end\"}");
+                Log.i(TAG, "added " + uris.size() + " file(s) for " + app.getPackageName());
+            }
+        });
+    }
+
+    private static void bringOne(Context c, Uri uri, final int index) {
+        String name = null;
+        long size = 0;
+        try {
+            Cursor q = c.getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null);
+            if (q != null) {
+                try {
+                    if (q.moveToFirst()) {
+                        name = q.getString(0);
+                        size = q.isNull(1) ? 0 : q.getLong(1);
+                    }
+                } finally {
+                    q.close();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // some providers answer no questions; the copy below still works
+        }
+        if (name == null) name = uri.getLastPathSegment();
+        if (name == null) name = "Book";
+        name = name.substring(name.lastIndexOf('/') + 1);
+        String reason;
+        InputStream in = null;
+        try {
+            in = c.getContentResolver().openInputStream(uri);
+            if (in == null) throw new IOException("no stream");
+            final long total = size;
+            Library.Added a = library.add(in, name, new Library.Progress() {
+                @Override
+                public void onBytes(long done) {
+                    if (total > 0) {
+                        tell("{\"type\":\"import\",\"stage\":\"progress\",\"index\":" + index + ",\"part\":"
+                                + Math.min(1.0, (double) done / total) + "}");
+                    }
+                }
+            });
+            tell("{\"type\":\"import\",\"stage\":\"added\",\"index\":" + index + ",\"id\":\"" + a.id
+                    + "\",\"isNew\":" + a.isNew + "}");
+            return;
+        } catch (Library.BadBook e) {
+            reason = e.reason;
+        } catch (SecurityException e) {
+            reason = "denied";
+        } catch (IOException e) {
+            Log.w(TAG, "could not copy " + name, e);
+            reason = "damaged";
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not copy " + name, e);
+            reason = "damaged";
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (IOException ignored) {
+                    // already have what we need
+                }
+            }
+        }
+        tell("{\"type\":\"import\",\"stage\":\"failed\",\"index\":" + index + ",\"name\":" + Library.quote(name)
+                + ",\"reason\":\"" + reason + "\"}");
+    }
+
+    // ------------------------------------------------------------------ the two screens
+
+    @SuppressWarnings("deprecation")
+    private int displayNow() {
+        Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        return d == null ? Display.DEFAULT_DISPLAY : d.getDisplayId();
+    }
+
+    /**
+     * The console's other screen. AYN's consoles can also keep a display that nobody sees, and it passes
+     * for a built-in one; the real screen is told apart by its shape, its name and being lit.
+     */
+    private Display otherDisplay() {
+        DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        if (dm == null) return null;
+        Display here = dm.getDisplay(displayId);
+        Display best = null;
+        int most = -1;
+        for (Display d : dm.getDisplays()) {
+            if (d.getDisplayId() == displayId || !d.isValid() || (d.getFlags() & Display.FLAG_PRIVATE) != 0) continue;
+            Display.Mode m = d.getMode();
+            if (Math.min(m.getPhysicalWidth(), m.getPhysicalHeight()) < 320) continue;
+            int score = 0;
+            if (d.getDisplayId() == Display.DEFAULT_DISPLAY) score += 8;
+            if (here != null && Math.abs(shape(here) - shape(d)) > 0.3f) score += 4;
+            if (here != null && !String.valueOf(here.getName()).equals(d.getName())) score += 2;
+            if (d.getState() == Display.STATE_ON) score += 2;
+            if ((d.getFlags() & Display.FLAG_PRESENTATION) != 0) score += 1;
+            if (score > most) {
+                most = score;
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    /** The Thor's lower screen is the squarer one, whichever of the two Android counts as the main display. */
+    private boolean isLower(Display other) {
+        DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        Display here = dm == null ? null : dm.getDisplay(displayId);
+        if (here != null && other != null && Math.abs(shape(here) - shape(other)) > 0.3f) {
+            return shape(here) < shape(other);
+        }
+        return displayId != Display.DEFAULT_DISPLAY;
+    }
+
+    private static float shape(Display d) {
+        Display.Mode m = d.getMode();
+        float a = m.getPhysicalWidth();
+        float b = m.getPhysicalHeight();
+        return a <= 0 || b <= 0 ? 1 : Math.max(a, b) / Math.min(a, b);
+    }
+
+    /** Starts this same activity on the other screen; Android moves the running one across. */
+    private void moveToOtherScreen() {
+        Display to = otherDisplay();
+        if (to == null) {
+            tell("{\"type\":\"noscreen\"}");
+            return;
+        }
+        final int from = displayId;
+        moving = true;
+        syncLower(); // clear the bottom screen before moving onto it
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClass(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MOVE, true);
+        ActivityOptions o = ActivityOptions.makeBasic();
+        o.setLaunchDisplayId(to.getDisplayId());
+        try {
+            startActivity(i, o.toBundle());
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not change screens", e);
+        }
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                MainActivity a = current.get();
+                if (a == null || a.displayNow() != from) return;
+                a.moving = false;
+                a.syncLower();
+                tell("{\"type\":\"noscreen\"}");
+            }
+        }, 1500);
+    }
+
+    // ------------------------------------------------------------------ the bottom screen's own page
+
+    /** The screen below this one, when Deus is on the top screen and the other is lit. */
+    private Display lowerDisplay() {
+        Display other = moving ? null : otherDisplay();
+        return other == null || isLower(other) || other.getState() == Display.STATE_OFF ? null : other;
+    }
+
+    /** Shows, refreshes or puts away the page on the bottom screen, as things stand now. */
+    private void syncLower() {
+        Display on = inFront && !lowerSays.isEmpty() ? lowerDisplay() : null;
+        if (lower != null && (on == null || lower.getDisplay().getDisplayId() != on.getDisplayId())) {
+            LowerScreen old = lower;
+            lower = null;
+            old.close();
+        }
+        if (on == null || lowerFailed > 3) return;
+        if (lower == null) {
+            LowerScreen l = null;
+            try {
+                l = new LowerScreen(this, on);
+                l.show();
+            } catch (RuntimeException e) { // the display was just waking up, or takes no windows from apps
+                Log.w(TAG, "could not use the bottom screen", e);
+                if (l != null) l.close();
+                if (++lowerFailed > 3) tell("{\"type\":\"nolower\"}");
+                else main.postDelayed(screensSettled, 500);
+                return;
+            }
+            final LowerScreen shown = l;
+            l.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override
+                public void onDismiss(DialogInterface d) {
+                    lowerGone(shown); // Android takes it down itself when that screen changes or goes dark
+                }
+            });
+            l.keepOn(staysOn);
+            lower = l;
+            lowerSince = SystemClock.elapsedRealtime();
+        }
+        lower.say(lowerSays);
+    }
+
+    /** The bottom screen's page was closed from outside; it comes back if the screen is still there. */
+    void lowerGone(final LowerScreen which) {
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                if (lower == which) lower = null;
+                which.close();
+                // one that never stays up isn't worth trying for ever
+                lowerFailed = SystemClock.elapsedRealtime() - lowerSince < 3000 ? lowerFailed + 1 : 0;
+                if (lowerFailed == 4) tell("{\"type\":\"nolower\"}");
+                main.removeCallbacks(screensSettled);
+                main.postDelayed(screensSettled, 500);
+            }
+        });
+    }
+
+    private final DisplayManager.DisplayListener screens = new DisplayManager.DisplayListener() {
+        @Override
+        public void onDisplayAdded(int id) {
+            soon();
+        }
+
+        @Override
+        public void onDisplayRemoved(int id) {
+            soon();
+        }
+
+        @Override
+        public void onDisplayChanged(int id) {
+            soon();
+        }
+
+        private void soon() { // a screen that is waking up reports itself several times over
+            main.removeCallbacks(screensSettled);
+            main.postDelayed(screensSettled, 250);
+        }
+    };
+
+    private final Runnable screensSettled = new Runnable() {
+        @Override
+        public void run() {
+            if (!inFront) return;
+            syncLower();
+            Display other = otherDisplay();
+            String now = isLower(other) + "/" + (other == null ? -1 : other.getDisplayId());
+            if (now.equals(screensWere)) return;
+            screensWere = now;
+            tell("{\"type\":\"screens\"}");
+        }
+    };
+
+    // ------------------------------------------------------------------ the console's buttons
+
+    private static String button(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_LEFT: return "left";
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return "right";
+            case KeyEvent.KEYCODE_DPAD_UP: return "up";
+            case KeyEvent.KEYCODE_DPAD_DOWN: return "down";
+            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER: return "ok";
+            case KeyEvent.KEYCODE_BUTTON_B:
+            case KeyEvent.KEYCODE_ESCAPE: return "back";
+            case KeyEvent.KEYCODE_BUTTON_X: return "x";
+            case KeyEvent.KEYCODE_BUTTON_Y: return "y";
+            case KeyEvent.KEYCODE_BUTTON_L1:
+            case KeyEvent.KEYCODE_PAGE_UP: return "l1";
+            case KeyEvent.KEYCODE_BUTTON_R1:
+            case KeyEvent.KEYCODE_PAGE_DOWN: return "r1";
+            case KeyEvent.KEYCODE_BUTTON_L2: return "l2";
+            case KeyEvent.KEYCODE_BUTTON_R2: return "r2";
+            case KeyEvent.KEYCODE_BUTTON_START:
+            case KeyEvent.KEYCODE_MENU: return "menu";
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return "select";
+            default: return null;
+        }
+    }
+
+    private void press(String name, int repeat) {
+        if (pageReady) run("deus.key('" + name + "'," + repeat + ")");
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        String b = button(e.getKeyCode());
+        if (b == null || (typing && !b.equals("back"))) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            int n = e.getRepeatCount();
+            boolean counted = false;
+            if (b.equals("l2") || b.equals("r2")) {
+                counted = !triggersAreKeys && SystemClock.uptimeMillis() - pulled < 400;
+                triggersAreKeys = true;
+            }
+            if (!counted && n % 2 == 0) press(b, n); // held buttons repeat, but not faster than pages can turn
+        }
+        return true;
+    }
+
+    /** Many controllers report the D-pad as an axis, and the left stick always is one. */
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if ((e.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) == 0 || e.getAction() != MotionEvent.ACTION_MOVE) {
+            return super.dispatchGenericMotionEvent(e);
+        }
+        if (!triggersAreKeys) {
+            leftIn = trigger("l2", leftIn, Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                    e.getAxisValue(MotionEvent.AXIS_BRAKE)));
+            rightIn = trigger("r2", rightIn, Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                    e.getAxisValue(MotionEvent.AXIS_GAS)));
+        }
+        float x = e.getAxisValue(MotionEvent.AXIS_HAT_X);
+        float y = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        if (Math.abs(x) < 0.5f && Math.abs(y) < 0.5f) {
+            float edge = heading == null ? 0.65f : 0.4f; // a little give, so it doesn't chatter
+            x = e.getAxisValue(MotionEvent.AXIS_X);
+            y = e.getAxisValue(MotionEvent.AXIS_Y);
+            if (Math.abs(x) < edge) x = 0;
+            if (Math.abs(y) < edge) y = 0;
+        }
+        String now = x == 0 && y == 0 ? null
+                : Math.abs(x) >= Math.abs(y) ? (x < 0 ? "left" : "right") : (y < 0 ? "up" : "down");
+        if (now == null ? heading != null : !now.equals(heading)) {
+            main.removeCallbacks(repeat);
+            heading = now;
+            held = 0;
+            if (now != null) {
+                press(now, 0);
+                main.postDelayed(repeat, 430);
+            }
+        }
+        return true;
+    }
+
+    /** Counts one press each time a trigger is pulled past halfway. */
+    private boolean trigger(String name, boolean in, float pull) {
+        if (in) return pull > 0.3f;
+        if (pull < 0.6f) return false;
+        pulled = SystemClock.uptimeMillis();
+        press(name, 0);
+        return true;
+    }
+
+    private final Runnable repeat = new Runnable() {
+        @Override
+        public void run() {
+            if (heading == null) return;
+            press(heading, ++held);
+            main.postDelayed(this, 150);
+        }
+    };
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (web == null || !pageReady) {
+            moveTaskToBack(true);
+            return;
+        }
+        web.evaluateJavascript("!!(window.deus&&deus.back())", new ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String handled) {
+                if (!"true".equals(handled)) moveTaskToBack(true);
+            }
+        });
+    }
+
+    /** Kept apart so that older Android versions never have to look these classes up. */
+    private static final class Newer {
+        static void allowOddZipNames() {
+            // Books are read in place and never unpacked to disk, so an odd path inside one can do no harm.
+            dalvik.system.ZipPathValidator.clearCallback();
+        }
+    }
+}

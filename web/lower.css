@@ -1,0 +1,42 @@
+/* The bottom screen: the open book under the lamp, and where you are in it. */
+body { transition: transform 2s; }
+#book { position: fixed; inset: 0; display: grid; grid-template-columns: 15.2rem minmax(0, 1fr); grid-template-rows: 17.6rem minmax(7rem, auto); align-content: center; column-gap: 2.3rem; row-gap: 1.35rem; padding: 0 1.9rem 0 2rem; animation: up .4s; }
+#book .beam { left: 9.6rem; top: -10%; width: 23rem; height: 96%; }
+
+.tome { grid-area: 1 / 1; position: relative; align-self: end; justify-self: center; }
+.tome img { display: block; width: calc(min(13.4rem, 17.6rem * var(--shape, .667))); aspect-ratio: var(--shape, .667); object-fit: cover; }
+.tome .face { position: relative; border-radius: .1rem .22rem .22rem .1rem; overflow: hidden; background: #17100a; box-shadow: 0 1.3rem 1.8rem -.5rem #000, 0 0 0 1px #0008; }
+.tome .face::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0007 0, #fff3 1.4%, #0000 3.4%, #0006 5.2%, #fff2 6.6%, #0000 9%); }
+.tome .block { position: absolute; top: .18rem; bottom: .18rem; right: -.42rem; width: .5rem; border-radius: 0 .1rem .1rem 0; background: repeating-linear-gradient(90deg, #d8c9a6 0 1px, #a89671 1px 2px, #c6b58f 2px 3px); }
+
+#name { grid-area: 2 / 1; text-align: center; }
+#name h1 { font: 400 1.5rem/1.14 var(--fell); text-wrap: balance; }
+#name p { color: var(--ash); font-size: 1.06rem; line-height: 1.3; margin-top: .3rem; }
+#name h1, #name p, #chapter .big { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+#name h1 { -webkit-line-clamp: 3; }
+#name p { -webkit-line-clamp: 2; }
+
+.facts { grid-area: 1 / 2; display: flex; flex-direction: column; justify-content: space-evenly; }
+#book .big { font: 400 3.5rem/1 var(--fell); white-space: nowrap; }
+#book .small { color: var(--ash); font-size: 1.12rem; line-height: 1.35; margin-top: .35rem; text-wrap: balance; }
+#time .big { font-size: 2.7rem; }
+#page .thread { width: 100%; margin: .95rem 0 0; }
+#chapter { grid-area: 2 / 2; }
+#chapter .big { font-size: 1.5rem; line-height: 1.14; white-space: normal; -webkit-line-clamp: 3; }
+.facts, #chapter { transition: opacity .35s; }
+.waiting .facts, .waiting #chapter { opacity: 0; }
+
+/* in a dark room the cover would be the brightest thing in it */
+.night .tome { filter: brightness(.55); }
+.night #name, .night .facts, .night #chapter, .night #hide { filter: brightness(.82); }
+.night .beam { opacity: .55; }
+.night #grid { filter: brightness(.7); }
+
+#hide { position: fixed; top: .5rem; right: .5rem; z-index: 5; color: var(--ash); padding: 0 .75rem; }
+#hide.sure { color: var(--vellum); background: var(--bark); }
+#hide span { display: none; }
+#hide.sure span { display: inline; }
+
+#grid { position: fixed; inset: 0; padding: 1.4rem 1.5rem 2rem; animation: up .4s; }
+.card.at .pic { box-shadow: 0 .6rem 1rem -.4rem #000, 0 0 0 .16rem var(--candle); }
+#none { position: fixed; inset: 0; display: grid; place-content: center; font: 400 1.9rem/1.2 var(--fell); }

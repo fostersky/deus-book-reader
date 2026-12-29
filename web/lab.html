@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>lab</title>
+<style>body{margin:0;background:#fff}#frames{position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden}#c{position:absolute;left:0;top:0;display:none}</style>
+<canvas id="c"></canvas><div id="frames"></div>
+<script type="module">
+import { Epub } from './js/epub.js';
+import { Chapter } from './js/chapter.js';
+import { PLAIN, makeTone } from './js/tone.js';
+import * as stage from './js/stage.js';
+window.lab = { Epub, Chapter, PLAIN, makeTone, ...stage, ready: true };
+</script>

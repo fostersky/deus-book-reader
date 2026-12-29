@@ -1,0 +1,11 @@
+import { two } from './two.mjs';
+const [,, title = 'Orthodoxy', at = '0.3', time = '12120', sat = '1440', paper = 'cream', tag = 'a'] = process.argv;
+const { b, p, q, problems } = await two(8203);
+await q.locator('.card', { hasText: title }).first().tap(); await p.still(40000);
+await p.evaluate(async ([at, time, sat, paper]) => { app.settings.paper = paper; await app.reader.relayout(); await app.reader.goTo(app.reader.book.placeAt(at), { remember: false }); }, [+at, +time, +sat, paper]);
+await p.waitForFunction(() => app.reader.book.total && (app.reader.book.kind === 'pdf' || app.reader.book.allMarked), null, { timeout: 90000 }); await p.still(30000);
+await p.evaluate(([t, s]) => { const c = app.reader.clock; c.count(); c.total = t; c.sitting = s; c.stir(); }, [+time, +sat]);
+await p.waitForTimeout(400); await q.waitForTimeout(400);
+console.log(JSON.stringify(await q.says()));
+await p.screenshot({ path: `/tmp/w-${tag}-t.png` }); await q.screenshot({ path: `/tmp/w-${tag}-b.png` });
+await b.close(); console.log(problems.length ? 'PROBLEMS' : 'clean');

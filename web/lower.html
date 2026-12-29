@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; form-action 'none'">
+<title>Deus, bottom screen</title>
+<link rel="stylesheet" href="/app/fonts/fonts.css">
+<link rel="stylesheet" href="/app/style.css">
+<link rel="stylesheet" href="/app/lower.css">
+</head>
+<body>
+<main id="book" hidden>
+  <div class="beam" aria-hidden="true"><i></i></div>
+  <div class="tome"><div class="block"></div><div class="face"><img id="cover" alt="" draggable="false"></div></div>
+  <div id="name"><h1 id="title"></h1><p id="author"></p></div>
+  <div class="facts">
+    <section id="page"><p class="big"></p><p class="small"></p><div class="thread"><i></i></div></section>
+    <section id="time"><p class="big"></p><p class="small"></p></section>
+  </div>
+  <section id="chapter"><p class="big"></p><p class="small"></p></section>
+</main>
+<main id="grid" hidden></main>
+<p id="none" hidden>Your shelf is empty</p>
+<button id="hide" class="quiet" hidden></button>
+<script type="module" src="/app/js/lower.js"></script>
+</body>
+</html>

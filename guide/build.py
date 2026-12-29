@@ -1,0 +1,68 @@
+# The short book that is on the shelf the first time the app opens. Doubles as the manual.
+import zipfile, os
+here = os.path.dirname(os.path.abspath(__file__))
+sections = [
+ ('turning', 'Turning pages', '''
+<p class="first">Take hold of this page near its edge and draw it across. It bends as it comes, and it goes back if you let go too soon. A quick flick turns it, and so does a tap near the left or right side of the screen.</p>
+<p>On the Thor’s controls, use R1 and L1, or right and left on the D-pad or the stick. R2 goes to the next chapter. L2 goes back to where this one began, and then to the one before.</p>'''),
+ ('adding', 'Adding your books', '''
+<p class="first">On the shelf, choose Add books, or press X. Pick EPUB and PDF files from this device, an SD card or Google Drive. You can pick several at once.</p>
+<p>From a file manager or a browser you can also open or share a book straight to Deus. It keeps its own copy, so moving or deleting the original later does no harm.</p>'''),
+ ('screens', 'Top screen, bottom screen', '''
+<p class="first">Read on the top screen, and the bottom one shows the book’s cover, with your page, your reading time and the chapter beside it. While no book is open it shows your shelf. Tap a book there and it opens on the top screen.</p>
+<p>To keep the bottom screen for something else, choose Bottom screen on the shelf or in the menu, and leave it free.</p>
+<p>To read on the other screen, press Select. The book opens there at the same place, set afresh for its size. Each screen remembers its own text size, and whether you like one page or two.</p>'''),
+ ('time', 'Your place and your time', '''
+<p class="first">Deus keeps your place in every book, and counts the time you spend with it. Both are on the shelf, under the title. The clock runs only while the book is open, and it stops when nothing has been touched for five minutes.</p>'''),
+ ('look', 'Text and paper', '''
+<p class="first">Press Y, or tap the middle of the page and choose Text. There are four papers, five typefaces, and settings for size, spacing and margins. Up and down on the D-pad change the size without opening anything.</p>
+<p>Night paper suits a dark room, and it is the easiest on the battery.</p>'''),
+ ('pdf', 'About PDFs', '''
+<p class="first">A PDF keeps the exact page its maker drew, so its words can’t be reset to fit. Deus trims the white margins to make them as large as it can.</p>
+<p>To read close up, press Up or double-tap a page. Down then walks you through it, across to the facing page and over the leaf. B steps back again. You can also pinch, and drag to move about.</p>
+<p>If the pages pair up wrongly, open the menu, choose Page, and switch the side the first page sits on. An EPUB of the same book will always read better on a small screen.</p>'''),
+ ('buttons', 'The buttons', '''
+<table>
+<tr><td>R1, L1</td><td>Next page, previous page</td></tr>
+<tr><td>R2, L2</td><td>Next chapter, back a chapter</td></tr>
+<tr><td>Up, down</td><td>Larger or smaller text. In a PDF: closer, then on</td></tr>
+<tr><td>A</td><td>Menu</td></tr>
+<tr><td>B</td><td>Back</td></tr>
+<tr><td>X</td><td>Contents</td></tr>
+<tr><td>Y</td><td>Text and paper</td></tr>
+<tr><td>Select</td><td>Other screen</td></tr>
+</table>'''),
+]
+css = '''body{line-height:1.45}
+h1{font-weight:400;font-size:1.9em;text-align:center;letter-spacing:.12em;margin:32% 0 .8em}
+.sub{text-align:center;font-style:italic;text-indent:0}
+h2{font-weight:400;font-size:1.42em;margin:1.5em 0 .5em;break-after:avoid}
+h2:first-child{margin-top:0}
+p{margin:0;text-indent:1.4em}
+p.first{text-indent:0}
+#turning + p.first::first-letter{float:left;font-size:3.25em;line-height:.8;padding:.06em .07em 0 0}
+table{border-collapse:collapse;margin:.3em 0 1em;width:100%}
+td{padding:.19em 0;vertical-align:top;border-bottom:1px solid #b9a888}
+td:first-child{white-space:nowrap;padding-right:1.2em;font-style:italic}
+'''
+page = lambda t, b: f'''<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en"><head><title>{t}</title><link rel="stylesheet" href="s.css"/></head><body>{b}</body></html>'''
+X = 'application/xhtml+xml'
+files = {
+ 'OEBPS/s.css': css,
+ 'OEBPS/title.xhtml': page('Start Here', '<h1>START HERE</h1><p class="sub">How Deus works, in a few pages</p>'),
+ 'OEBPS/guide.xhtml': page('Start Here', ''.join(f'<h2 id="{i}">{t}</h2>{b}' for i, t, b in sections)),
+ 'OEBPS/nav.xhtml': page('Contents', '<nav epub:type="toc"><ol>' + ''.join(f'<li><a href="guide.xhtml#{i}">{t}</a></li>' for i, t, _ in sections) + '</ol></nav>'),
+ 'OEBPS/book.opf': f'''<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">deus-start-here</dc:identifier><dc:title>Start Here</dc:title><dc:creator>Deus Book Reader</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-29T00:00:00Z</meta></metadata>
+<manifest><item id="css" href="s.css" media-type="text/css"/><item id="t" href="title.xhtml" media-type="{X}"/><item id="g" href="guide.xhtml" media-type="{X}"/><item id="nav" href="nav.xhtml" media-type="{X}" properties="nav"/></manifest>
+<spine><itemref idref="t"/><itemref idref="g"/></spine></package>''',
+}
+stamp = (2026, 12, 29, 0, 0, 0)
+with zipfile.ZipFile(os.path.join(here, '..', 'web', 'guide.epub'), 'w') as z:
+    def put(name, data, how):
+        i = zipfile.ZipInfo(name, stamp); i.compress_type = how; z.writestr(i, data)
+    put('mimetype', 'application/epub+zip', zipfile.ZIP_STORED)
+    put('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>', zipfile.ZIP_DEFLATED)
+    for k, v in files.items(): put(k, v, zipfile.ZIP_DEFLATED)

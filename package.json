@@ -1,0 +1,23 @@
+{
+  "name": "deus-book-reader",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline EPUB and PDF reader for the AYN Thor",
+  "scripts": {
+    "vendor": "node dev/vendor.mjs"
+  },
+  "dependencies": {
+    "@fontsource/alegreya": "6.0.1",
+    "@fontsource/alegreya-sans": "6.0.1",
+    "@fontsource/atkinson-hyperlegible": "6.0.0",
+    "@fontsource/eb-garamond": "6.0.1",
+    "@fontsource/im-fell-double-pica": "6.0.0",
+    "@fontsource/literata": "6.0.1",
+    "hyphen": "1.14.1",
+    "pdfjs-dist": "4.10.38"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -1,0 +1,14 @@
+import { two } from './two.mjs';
+import fs from 'node:fs';
+const { b, p, q, problems } = await two(8203); const shots = [];
+const snap = async (pg, n) => { await pg.waitForTimeout(500); await pg.screenshot({ path: `/tmp/d-${n}.png` }); shots.push(`/tmp/d-${n}.png`); };
+await p.evaluate(() => app.lib.load(app.lib.books.find(b => /Orthodoxy/.test(b.meta.title)).id)); await snap(p, 'shelf'); await snap(q, 'lower');
+await p.evaluate(() => app.lib.showAll(true)); await snap(p, 'all'); await p.evaluate(() => app.lib.showAll(false));
+await p.click('#lib-swap'); await snap(p, 'choice');
+await p.click('#dialog button:has-text("Leave it free")'); await q.waitForTimeout(300); console.log('after turning it off the app says:', JSON.stringify(await p.evaluate(() => app.below.said)));
+await p.click('#lib-swap'); await p.waitForTimeout(300); await p.click('#dialog button:has-text("Show books")'); await p.waitForTimeout(300); console.log('and on again:', (await p.evaluate(() => app.below.said)).slice(0, 40));
+await p.evaluate(() => { app.lib.options(app.lib.current); }); await snap(p, 'options'); await p.evaluate(() => { deus.back(); });
+await q.locator('.card', { hasText: 'Orthodoxy' }).tap(); await p.still(40000); await p.evaluate(() => { app.menu(true); }); await snap(p, 'menu');
+await q.click('#hide'); await snap(q, 'sure'); await q.click('#hide'); await snap(p, 'hidden'); console.log('hidden from below:', JSON.stringify(await p.evaluate(() => [app.settings.lower, app.below.said, document.querySelector('#toast').textContent])));
+fs.writeFileSync('/tmp/shots.txt', shots.join('\n') + '\n');
+await b.close(); console.log(problems.length ? 'PROBLEMS' : 'clean');
