@@ -2,22 +2,29 @@ package app.deus.reader;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Answers every request the page makes. Nothing goes to the network: an address that isn't listed
- * here gets a 404.
+ * Answers every request the page makes. The page itself never reaches the network: an address that isn't listed
+ * here gets a 404, and the only one that may lead online is a cover in the free library.
  *
  *   /app/...                      the app's own files
  *   /book/<id>/z/<path>           a file inside an EPUB   (?as=html to re-read broken markup)
  *   /book/<id>/index              what is inside an EPUB, with sizes
  *   /book/<id>/raw?off=&len=      a slice of the original file
  *   /book/<id>/cover | own | photo   the cover on show, the one the book came with, the picture chosen for it
+ *   /book/<id>/audio/<n>          a file of the audiobook that goes with it
+ *   /voice/<id>                   a passage as a voice has just said it
+ *   /free/cover/<number>          the cover of a book at Project Gutenberg
  */
 public final class Router {
 
@@ -54,21 +61,31 @@ public final class Router {
             "ttf", "font/ttf", "otf", "font/otf", "ttc", "font/collection", "woff", "font/woff",
             "woff2", "font/woff2", "xhtml", "application/xhtml+xml", "xht", "application/xhtml+xml",
             "opf", "text/xml", "ncx", "text/xml", "xml", "text/xml", "epub", "application/epub+zip",
-            "pdf", "application/pdf", "mp3", "audio/mpeg", "m4a", "audio/mp4", "mp4", "video/mp4",
+            "pdf", "application/pdf", "mp3", "audio/mpeg", "m4a", "audio/mp4", "m4b", "audio/mp4", "mp4", "video/mp4",
+            "aac", "audio/aac", "ogg", "audio/ogg", "oga", "audio/ogg", "opus", "audio/ogg", "flac", "audio/flac",
+            "wav", "audio/wav", "weba", "audio/webm", "webm", "video/webm",
         };
         for (int i = 0; i < m.length; i += 2) MIME.put(m[i], m[i + 1]);
     }
 
     private final Assets assets;
     private final Library library;
+    private final Narrator narrator;
+    private final Gutenberg gutenberg;
 
-    public Router(Assets assets, Library library) {
+    public Router(Assets assets, Library library, Narrator narrator, Gutenberg gutenberg) {
+        this.gutenberg = gutenberg;
         this.assets = assets;
         this.library = library;
+        this.narrator = narrator;
     }
 
-    /** @param path still percent-encoded  @param query still percent-encoded, or null */
-    public Reply handle(String path, String query) {
+    /**
+     * @param path  still percent-encoded
+     * @param query still percent-encoded, or null
+     * @param range the request's Range header, or null
+     */
+    public Reply handle(String path, String query, String range) {
         try {
             if (path == null) return missing();
             if (path.equals("/") || path.equals("/app/")) path = "/app/index.html";
@@ -78,7 +95,19 @@ public final class Router {
                 String mime = mimeOf(p);
                 return ok(mime, isText(mime) ? "utf-8" : null, assets.open(p));
             }
-            if (path.startsWith("/book/")) return book(path.substring(6), query);
+            if (path.startsWith("/book/")) return book(path.substring(6), query, range);
+            if (path.startsWith("/voice/")) {
+                byte[] b = narrator.take(decode(path.substring(7)));
+                return b == null ? missing() : ok("application/octet-stream", null, new ByteArrayInputStream(b));
+            }
+            if (path.startsWith("/free/cover/")) {
+                int n = (int) number(path.substring(12), 0);
+                InputStream in = n > 0 ? gutenberg.cover(n) : null;
+                if (in == null) return missing();
+                Reply r = ok("image/jpeg", null, in);
+                if (in instanceof FileInputStream) r.headers.put("Cache-Control", "max-age=3600"); // otherwise it isn't certain yet
+                return r;
+            }
             return missing();
         } catch (FileNotFoundException e) {
             return missing();
@@ -89,7 +118,7 @@ public final class Router {
         }
     }
 
-    private Reply book(String rest, String query) throws IOException {
+    private Reply book(String rest, String query, String range) throws IOException {
         int a = rest.indexOf('/');
         if (a < 0) return missing();
         String id = rest.substring(0, a);
@@ -128,11 +157,41 @@ public final class Router {
             byte[] b = library.slice(id, off, len);
             return b == null ? missing() : ok("application/octet-stream", null, new ByteArrayInputStream(b));
         }
+        if (what.startsWith("audio/")) {
+            File f = library.audio(id, (int) number(what.substring(6), -1));
+            return f == null ? missing() : part(mimeOf(f.getName()), f, range);
+        }
         if (what.equals("cover") || what.equals("own") || what.equals("photo")) {
             InputStream in = library.picture(id, what);
             return in == null ? missing() : ok("image/jpeg", null, in);
         }
         return missing();
+    }
+
+    /**
+     * A sound file, or the stretch of it that was asked for. Android's page view wants to be given the whole file
+     * all the same: it goes to the place that the headers name by itself.
+     */
+    private static Reply part(String mime, File f, String range) throws IOException {
+        long size = f.length();
+        long from = 0;
+        long to = size - 1;
+        Matcher m = Pattern.compile("bytes=([0-9]*)-([0-9]*)").matcher(range == null ? "" : range.trim());
+        boolean some = m.matches() && m.group(1).length() + m.group(2).length() > 0;
+        if (some && m.group(1).isEmpty()) from = Math.max(0, size - number(m.group(2), 0)); // the last so many
+        else if (some) {
+            from = number(m.group(1), 0);
+            to = Math.min(to, number(m.group(2), to));
+        }
+        if (from > to) {
+            Reply r = new Reply(416, "Range Not Satisfiable", mime, null, bytes(""));
+            r.headers.put("Content-Range", "bytes */" + size);
+            return r;
+        }
+        Reply r = new Reply(some ? 206 : 200, some ? "Partial Content" : "OK", mime, null, new FileInputStream(f));
+        r.headers.put("Accept-Ranges", "bytes");
+        if (some) r.headers.put("Content-Range", "bytes " + from + "-" + to + "/" + size);
+        return r;
     }
 
     private static Reply ok(String mime, String charset, InputStream body) {

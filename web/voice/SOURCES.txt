@@ -1,0 +1,16 @@
+Where the voice comes from, and what was changed. The licenses are beside this file.
+
+Kokoro-82M 1.0 by hexgrad (Apache License 2.0), as published in ONNX form by the kokoro-onnx project.
+  Changed: the weights are stored in 8 bits, the network also gives out the length of every sound, and twelve of
+  its voices are kept, in half precision. They are in the "voice" folder of the app, next to "www".
+
+us.txt and gb.txt: the pronunciation dictionaries of misaki by hexgrad (Apache License 2.0).
+  Changed: written as plain text, without the words that are in them twice, and with some names added.
+
+guess.bin: learned from the same dictionaries. It guesses how words are said that are in neither.
+
+tag.json: learned by copying en_core_web_sm, the small English model of spaCy by Explosion (MIT License),
+  on older books in the public domain.
+
+ONNX Runtime 1.23.2 by Microsoft (MIT License), which runs the network. Its own third-party notices are in
+  NOTICES-onnxruntime.txt.

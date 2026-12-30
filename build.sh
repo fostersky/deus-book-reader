@@ -1,20 +1,25 @@
 #!/bin/bash
 # Builds, signs and checks the APK. Needs javac, aapt2, dalvik-exchange, zipalign and apksigner, with ANDROID_JAR set to an Android 34 android.jar.
+# The voice and its engine have to be there already: voice/get.sh fetches them.
 set -euo pipefail
 cd "$(dirname "$0")"
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS || true
 JAR=${ANDROID_JAR:?set it to the path of an Android 34 android.jar}
+[ -s out/voice/deus.onnx ] && [ -d out/engine/classes ] || { echo "run voice/get.sh first"; exit 1; }
 OUT=out/apk; rm -rf $OUT; mkdir -p $OUT/classes $OUT/assets
 echo "- resources"
 aapt2 compile --dir android/res -o $OUT/res.zip
 rm -rf $OUT/assets/www; cp -r web $OUT/assets/www; rm -f $OUT/assets/www/lab.html
-aapt2 link -o $OUT/base.apk -I "$JAR" --manifest android/AndroidManifest.xml -A $OUT/assets --min-sdk-version 26 --target-sdk-version 34 $OUT/res.zip
+cp -r out/voice $OUT/assets/voice
+aapt2 link -0 .onnx -o $OUT/base.apk -I "$JAR" --manifest android/AndroidManifest.xml -A $OUT/assets --min-sdk-version 26 --target-sdk-version 34 $OUT/res.zip
 echo "- code"
-javac -source 8 -target 8 -Xlint:-options -nowarn -bootclasspath "$JAR" -classpath "$JAR" -d $OUT/classes android/java/app/deus/reader/*.java 2>&1 | grep -v "^Note:" || true
-dalvik-exchange --dex --min-sdk-version=26 --output=$OUT/classes.dex $OUT/classes
+javac -source 8 -target 8 -Xlint:-options -nowarn -bootclasspath "$JAR" -classpath "$JAR:out/engine/classes" -d $OUT/classes android/java/app/deus/reader/*.java 2>&1 | grep -v "^Note:" || true
+dalvik-exchange --dex --min-sdk-version=26 --output=$OUT/classes.dex $OUT/classes out/engine/classes
+mkdir -p $OUT/lib && cp -r out/engine/lib/. $OUT/lib/
 (cd $OUT && python3 -I - <<'PY'
-import zipfile
-with zipfile.ZipFile('base.apk','a') as z: z.write('classes.dex','classes.dex',zipfile.ZIP_DEFLATED)
+import glob, zipfile
+with zipfile.ZipFile('base.apk','a') as z:
+    for f in ['classes.dex', *sorted(glob.glob('lib/*/*.so'))]: z.write(f, f, zipfile.ZIP_DEFLATED, 9)
 PY
 )
 echo "- align and sign"
@@ -30,5 +35,5 @@ rm -f out/DeusBookReader.apk.idsig
 echo "- check"
 apksigner verify --verbose --min-sdk-version 26 out/DeusBookReader.apk | head -6
 zipalign -c 4 out/DeusBookReader.apk && echo "aligned"
-aapt2 dump badging out/DeusBookReader.apk | grep -E "^package|sdkVersion|targetSdk|application:|launchable|uses-permission|densities" || true
+aapt2 dump badging out/DeusBookReader.apk | grep -E "^package|sdkVersion|targetSdk|application:|launchable|uses-permission|densities|native-code" || true
 ls -la out/DeusBookReader.apk

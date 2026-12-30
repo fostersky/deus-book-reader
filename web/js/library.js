@@ -220,11 +220,11 @@ export class Library {
   // ------------------------------------------------------------------ taking in new books
 
   /** Reads title and cover for freshly copied files, one after another. */
-  async take(list) {
+  async take(list, quietly) {
     const good = [], bad = [];
     for (let i = 0; i < list.length; i++) {
       const rec = list[i];
-      toast(list.length > 1 ? `Reading ${i + 1} of ${list.length}` : 'Reading the book', { ms: 0, progress: (i + 0.5) / list.length });
+      if (!quietly) toast(list.length > 1 ? `Reading ${i + 1} of ${list.length}` : 'Reading the book', { ms: 0, progress: (i + 0.5) / list.length });
       try { rec.meta = await prepare(rec); good.push(rec); } catch (e) {
         console.warn('could not read', rec.info.name, e && e.message);
         native.remove(rec.id);

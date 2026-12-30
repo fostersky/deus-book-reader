@@ -1,9 +1,9 @@
 /* The bottom screen: the open book under the lamp, and where you are in it. */
 body { transition: transform 2s; }
-#book { position: fixed; inset: 0; display: grid; grid-template-columns: 15.2rem minmax(0, 1fr); grid-template-rows: 17.6rem minmax(7rem, auto); align-content: center; column-gap: 2.3rem; row-gap: 1.35rem; padding: 0 1.9rem 0 2rem; animation: up .4s; }
+#book { position: fixed; inset: 0; display: grid; grid-template-columns: 15.2rem minmax(0, 1fr); grid-template-rows: 16.2rem minmax(7rem, auto); align-content: center; column-gap: 2.3rem; row-gap: 1.2rem; padding: 0 1.9rem 3rem 2rem; animation: up .4s; }
 #book .beam { left: 9.6rem; top: -10%; width: 23rem; height: 96%; }
 
-.tome { grid-area: 1 / 1; align-self: end; justify-self: center; --wide: 13.4rem; --tall: 17.6rem; }
+.tome { grid-area: 1 / 1; align-self: end; justify-self: center; --wide: 13.4rem; --tall: 16.2rem; }
 
 #name { grid-area: 2 / 1; text-align: center; }
 #name h1 { font: 400 1.5rem/1.14 var(--fell); text-wrap: balance; }
@@ -27,6 +27,14 @@ body { transition: transform 2s; }
 .night #name, .night .facts, .night #chapter, .night #hide { filter: brightness(.82); }
 .night .beam { opacity: .55; }
 .night #grid { filter: brightness(.7); }
+
+#listen { position: fixed; left: 0; right: 0; bottom: .75rem; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.9rem; }
+#listen button i { display: inline-flex; }
+#listen button svg { width: 1.5rem; height: 1.5rem; }
+#listen > .quiet { color: var(--ash); }
+#listen span { display: flex; align-items: baseline; gap: .6rem; margin-left: .5rem; color: var(--ash); min-width: 0; font-variant-numeric: tabular-nums; }
+#listen span b { font-weight: 500; color: var(--vellum); max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.waiting #listen { visibility: hidden; }
 
 #hide { position: fixed; top: .5rem; right: .5rem; z-index: 5; color: var(--ash); padding: 0 .75rem; }
 #hide.sure { color: var(--vellum); background: var(--bark); }

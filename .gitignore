@@ -1,6 +1,6 @@
 # built here
 out/
-node_modules/
+node_modules
 
 # the signing key and its password: whoever has them can sign updates to the app
 *.keystore

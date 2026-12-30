@@ -510,6 +510,26 @@ export class EpubBook {
     return i < 0 ? null : { place: { i, id: t.frag, o: 0 } };
   }
 
+  // ------------------------------------------------------------------ reading aloud
+
+  /** A book is read out strip by strip: here that is one file, in a PDF one page. */
+  get strips() { return this.n; }
+  async strip(u) { return this.using(u, c => c.spoken()); }
+  /** Where stretches of text stand, for each [from, to] a list of {ref, x, y, w, h} in page pixels. inset: x still lacks the margin, which depends on the side of the spread. */
+  async spots(u, list) {
+    const { k, top } = this, got = await this.using(u, c => list.map(([from, to]) => c.spot(from, to)));
+    return got.map(rs => rs.map(r => ({ ref: { k: 'page', i: u, p: r.page }, x: r.x * k, y: r.y * k + top, w: r.w * k, h: r.h * k, inset: true })));
+  }
+  /** How far the text starts from the left edge of a page. */
+  insetOf(side) { return this.two ? (side === 1 ? this.inner : this.outer) : this.inner; }
+  /** Where to begin reading out for a page: {u, at}. */
+  async begins(ref) { return { u: ref.i, at: await this.using(ref.i, c => c.offsetAt(ref.p)) }; }
+  async wordUnder(ref, side, x, y) {
+    const at = await this.using(ref.i, c => c.wordAt(ref.p, (x - this.insetOf(side)) / this.k, (y - this.top) / this.k));
+    return at < 0 ? null : { u: ref.i, at };
+  }
+  placeOfStrip(u, at) { return { i: u, o: at }; }
+
   close() {
     this.closed = true;
     for (const c of this.live.values()) if (!c.held) c.destroy();

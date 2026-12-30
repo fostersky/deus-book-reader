@@ -17,7 +17,7 @@ export function whereabouts(reader) {
 
 /** Decides what the bottom screen shows while Deus is on the top one: the open book, or else just the shelf. */
 export class Below {
-  constructor(lib, reader) { this.lib = lib; this.reader = reader; this.open = false; this.possible = false; }
+  constructor(lib, reader, listening) { this.lib = lib; this.reader = reader; this.listening = listening; this.open = false; this.possible = false; }
 
   update() {
     clearTimeout(this.soon);
@@ -49,6 +49,7 @@ export class Below {
     const s = w.section, end = s ? r.book.tocEnd(s) : 0, more = end - w.last;
     const chapter = s && s.label ? { big: s.label, small: !end || !w.last || more < 0 ? '' : more ? `${pages(more)} left in this chapter` : 'last page of this chapter' } : null;
     scene.facts = { page, time, chapter };
+    scene.listen = this.listening.scene;
     return scene;
   }
 }

@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
@@ -18,6 +19,7 @@ import android.graphics.ImageDecoder;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.hardware.display.DisplayManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -52,11 +54,15 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -71,17 +77,23 @@ public final class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     private static final int PICK = 41;
     private static final int PHOTO = 42;
+    private static final int AUDIO = 43;
     private static final int PHOTO_SIDE = 2000; // plenty for a cover, on either screen
     private static final String MOVE = "move"; // marks our own step to the other screen
 
     // Shared by every instance of the activity, since moving between screens makes a new one.
     private static Library library;
     private static Router router;
+    private static Narrator narrator;
+    private static Speaker speaker;
+    private static Gutenberg gutenberg;
+    private static final ExecutorService downloads = Executors.newFixedThreadPool(2); // free books on their way
     private static final ExecutorService files = Executors.newSingleThreadExecutor();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final List<String> waiting = new ArrayList<String>();
     private static WeakReference<MainActivity> current = new WeakReference<MainActivity>(null);
     private static String photoFor = ""; // the book that a picture is being chosen for
+    private static String audioFor = ""; // and the one that sound files are
     private static long iconUsed = -60000; // when Deus was last opened from its icon while already running
 
     private FrameLayout root;
@@ -117,13 +129,39 @@ public final class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 34) Newer.allowOddZipNames();
             final AssetManager assets = getApplicationContext().getAssets();
             library = new Library(getFilesDir());
+            narrator = new Narrator(new Voice.Files() {
+                @Override
+                public ByteBuffer model() throws IOException {
+                    AssetFileDescriptor f = assets.openFd("voice/deus.onnx"); // lies in the app as it is, so it can be read in place
+                    try {
+                        // by way of the file itself: the stream that Android offers for this counts from another
+                        // place in some versions
+                        FileInputStream in = new FileInputStream(f.getFileDescriptor());
+                        try {
+                            return in.getChannel().map(FileChannel.MapMode.READ_ONLY, f.getStartOffset(), f.getLength());
+                        } finally {
+                            in.close();
+                        }
+                    } finally {
+                        f.close();
+                    }
+                }
+
+                @Override
+                public InputStream open(String name) throws IOException {
+                    return assets.open("voice/" + name);
+                }
+            }, Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
+            speaker = new Speaker(getApplicationContext());
+            gutenberg = new Gutenberg(getCacheDir(), Gutenberg.SITE);
             router = new Router(new Router.Assets() {
                 @Override
                 public InputStream open(String path) throws IOException {
                     return assets.open("www/" + path);
                 }
-            }, library);
+            }, library, narrator, gutenberg);
         }
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         current = new WeakReference<MainActivity>(this);
         displayId = displayNow();
         density = getResources().getConfiguration().densityDpi;
@@ -147,6 +185,7 @@ public final class MainActivity extends Activity {
         hideBars();
 
         if (saved != null && photoFor.isEmpty()) photoFor = saved.getString("photo", "");
+        if (saved != null && audioFor.isEmpty()) audioFor = saved.getString("audio", "");
         String reopen = saved == null ? "" : saved.getString("book", "");
         // opened onto the bottom screen, Deus shows the books there, whatever was open on the top one
         if (SystemClock.elapsedRealtime() - iconUsed < 3000 && isLower(otherDisplay())) reopen = "";
@@ -172,6 +211,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putString("book", openBook);
         out.putString("photo", photoFor); // the app may be closed while the picker is open
+        out.putString("audio", audioFor);
     }
 
     @Override
@@ -193,12 +233,13 @@ public final class MainActivity extends Activity {
         if (dm != null) dm.unregisterDisplayListener(screens);
         main.removeCallbacks(screensSettled);
         syncLower();
-        if (web != null) web.onPause();
+        if (web != null && !Reading.on()) web.onPause();
     }
 
     @Override
     protected void onDestroy() {
         main.removeCallbacks(repeat);
+        if (current.get() == this) Reading.end(this); // with the page goes the voice
         dropPage();
         super.onDestroy();
     }
@@ -296,6 +337,8 @@ public final class MainActivity extends Activity {
         s.setTextZoom(100);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setSafeBrowsingEnabled(false);
+        s.setBlockNetworkLoads(true); // only Gutenberg.java goes online, never a page or a book
+        s.setMediaPlaybackRequiresUserGesture(false); // the voice goes on from one passage to the next by itself
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (Build.VERSION.SDK_INT >= 29) web.setForceDarkAllowed(false);
         if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
@@ -329,12 +372,19 @@ public final class MainActivity extends Activity {
         Router.Reply a;
         try {
             a = HOST.equals(u.getHost())
-                    ? router.handle(u.getEncodedPath(), u.getEncodedQuery()) : Router.missing();
+                    ? router.handle(u.getEncodedPath(), u.getEncodedQuery(), range(r.getRequestHeaders())) : Router.missing();
         } catch (OutOfMemoryError e) {
             Log.w(TAG, "too big to load: " + u.getPath());
             a = Router.missing();
         }
         return new WebResourceResponse(a.mime, a.charset, a.status, a.reason, a.headers, a.body);
+    }
+
+    private static String range(Map<String, String> headers) {
+        if (headers != null) {
+            for (Map.Entry<String, String> h : headers.entrySet()) if ("range".equalsIgnoreCase(h.getKey())) return h.getValue();
+        }
+        return null;
     }
 
     private final class Pages extends WebViewClient {
@@ -443,6 +493,92 @@ public final class MainActivity extends Activity {
                     choosePhoto(id);
                 }
             });
+        }
+
+        /** Has Deus's own voice say something. The page hears about it in a "voice" event. */
+        @JavascriptInterface
+        public void say(String id, String voice, float speed, String sounds) {
+            narrator.say(id, voice, speed, sounds, new Narrator.Listener() {
+                @Override
+                public void said(String id, String reason, long millis) {
+                    if (!reason.isEmpty()) Log.w(TAG, "the voice didn't work: " + reason);
+                    tellVoice(id, reason, "[]", millis);
+                }
+            });
+        }
+
+        /** The same with the voice Android has for a language. */
+        @JavascriptInterface
+        public void sayPlain(String id, String lang, float speed, String text) {
+            speaker.say(id, lang, speed, text, new Speaker.Listener() {
+                @Override
+                public void said(String id, String reason, byte[] sound, String marks, long millis) {
+                    if (sound != null) narrator.put(id, sound);
+                    tellVoice(id, reason, marks, millis);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void speaks(final String id, String lang) {
+            speaker.speaks(lang, new Speaker.Answer() {
+                @Override
+                public void speaks(boolean yes) {
+                    tellVoice(id, yes ? "" : "no", "[]", 0);
+                }
+            });
+        }
+
+        /** Asks Android to let a book be read on with the screen off, for as long as its title isn't empty. */
+        @JavascriptInterface
+        public void playing(final String title, final String by, final boolean going) {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (title.isEmpty()) Reading.end(MainActivity.this);
+                    else Reading.show(MainActivity.this, title, by, going);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void hush() {
+            narrator.hush();
+            speaker.hush();
+        }
+
+        @JavascriptInterface
+        public void warm() {
+            narrator.warm();
+        }
+
+        /** Lets sound files be chosen as a book's audiobook. The page hears about it in "audio" events. */
+        @JavascriptInterface
+        public void pickAudio(final String id) {
+            if (!Library.isId(id)) return;
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    chooseAudio(id);
+                }
+            });
+        }
+
+        /** Fetches a free book from Project Gutenberg. The page hears about it in "free" events. */
+        @JavascriptInterface
+        public void fetchFree(final int id) {
+            downloads.execute(new Runnable() {
+                @Override
+                public void run() {
+                    bringFree(id);
+                }
+            });
+        }
+
+        /** @param n the number of the file, or -1 for all of them */
+        @JavascriptInterface
+        public void removeAudio(String id, int n) {
+            library.removeAudio(id, n);
         }
 
         @JavascriptInterface
@@ -616,6 +752,92 @@ public final class MainActivity extends Activity {
         tell("{\"type\":\"photo\",\"id\":\"" + id + "\",\"ok\":" + reason.isEmpty() + ",\"reason\":\"" + reason + "\"}");
     }
 
+    private static void tellVoice(String id, String reason, String marks, long millis) {
+        tell("{\"type\":\"voice\",\"id\":" + Library.quote(id) + ",\"ok\":" + reason.isEmpty() + ",\"reason\":"
+                + Library.quote(reason) + ",\"marks\":" + marks + ",\"ms\":" + millis + "}");
+    }
+
+    private void chooseAudio(String id) {
+        audioFor = id;
+        for (String how : new String[]{Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT}) {
+            Intent i = new Intent(how);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "video/mp4",
+                "application/octet-stream"}); // file managers know .m4b by any of these
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try {
+                startActivityForResult(i, AUDIO);
+                return;
+            } catch (ActivityNotFoundException e) {
+                Log.w(TAG, "nothing answers to " + how);
+            }
+        }
+        audioFor = "";
+    }
+
+    private void bringAudio(final String id, final List<Uri> uris) {
+        if (uris.isEmpty() || !Library.isId(id)) return;
+        final Context here = this; // holds the permission to read what was picked
+        tellAudio(id, "start", "\"total\":" + uris.size());
+        files.execute(new Runnable() {
+            @Override
+            public void run() {
+                for (int n = 0; n < uris.size(); n++) {
+                    final int index = n;
+                    final String[] name = {"Audiobook"};
+                    String reason = copy(here, uris.get(n), name, new Copy() {
+                        @Override
+                        public void take(InputStream in, String called, final long total) throws IOException {
+                            library.addAudio(id, in, called, new Part(new long[]{total}) {
+                                @Override
+                                void at(double part) {
+                                    tellAudio(id, "progress", "\"index\":" + index + ",\"part\":" + part);
+                                }
+                            });
+                        }
+                    });
+                    if (!reason.isEmpty()) {
+                        tellAudio(id, "failed", "\"index\":" + n + ",\"name\":" + Library.quote(name[0]) + ",\"reason\":\"" + reason + "\"");
+                    }
+                }
+                tellAudio(id, "end", "\"total\":" + uris.size());
+            }
+        });
+    }
+
+    private static void tellAudio(String id, String stage, String more) {
+        tell("{\"type\":\"audio\",\"id\":\"" + id + "\",\"stage\":\"" + stage + "\"," + more + "}");
+    }
+
+    private static void bringFree(final int id) {
+        final long[] size = {0};
+        String reason;
+        try {
+            Library.Added a = gutenberg.book(id, library, new Part(size) {
+                @Override
+                void at(double part) {
+                    tellFree(id, "progress", "\"part\":" + part);
+                }
+            }, size);
+            tellFree(id, "added", "\"book\":\"" + a.id + "\",\"isNew\":" + a.isNew);
+            return;
+        } catch (Library.BadBook e) {
+            reason = e.reason;
+        } catch (IOException e) {
+            Log.w(TAG, "the free book didn't arrive", e);
+            reason = "damaged";
+        } catch (RuntimeException e) {
+            Log.w(TAG, "the free book didn't arrive", e);
+            reason = "damaged";
+        }
+        tellFree(id, "failed", "\"reason\":\"" + reason + "\"");
+    }
+
+    private static void tellFree(int id, String stage, String more) {
+        tell("{\"type\":\"free\",\"id\":" + id + ",\"stage\":\"" + stage + "\"," + more + "}");
+    }
+
     private void bringPhoto(final String id, final Uri uri) {
         final Context here = this; // holds the permission to read what was picked
         files.execute(new Runnable() {
@@ -686,7 +908,17 @@ public final class MainActivity extends Activity {
             if (u != null && Library.isId(id)) bringPhoto(id, u);
             return;
         }
+        if (request == AUDIO) {
+            String id = audioFor;
+            audioFor = "";
+            if (result == RESULT_OK && data != null) bringAudio(id, picked(data));
+            return;
+        }
         if (request != PICK || result != RESULT_OK || data == null) return;
+        bring(picked(data), false);
+    }
+
+    private static List<Uri> picked(Intent data) {
         List<Uri> uris = new ArrayList<Uri>();
         ClipData many = data.getClipData();
         if (many != null) {
@@ -694,7 +926,7 @@ public final class MainActivity extends Activity {
                 if (many.getItemAt(i).getUri() != null) uris.add(many.getItemAt(i).getUri());
             }
         } else if (data.getData() != null) uris.add(data.getData());
-        bring(uris, false);
+        return uris;
     }
 
     /** "Open with" and "Share" from a file manager, browser or mail. */
@@ -729,7 +961,57 @@ public final class MainActivity extends Activity {
     }
 
     private static void bringOne(Context c, Uri uri, final int index) {
-        String name = null;
+        final String[] name = {"Book"};
+        String reason = copy(c, uri, name, new Copy() {
+            @Override
+            public void take(InputStream in, String called, final long total) throws IOException {
+                Library.Added a = library.add(in, called, new Part(new long[]{total}) {
+                    @Override
+                    void at(double part) {
+                        tell("{\"type\":\"import\",\"stage\":\"progress\",\"index\":" + index + ",\"part\":" + part + "}");
+                    }
+                });
+                tell("{\"type\":\"import\",\"stage\":\"added\",\"index\":" + index + ",\"id\":\"" + a.id
+                        + "\",\"isNew\":" + a.isNew + "}");
+            }
+        });
+        if (!reason.isEmpty()) {
+            tell("{\"type\":\"import\",\"stage\":\"failed\",\"index\":" + index + ",\"name\":" + Library.quote(name[0])
+                    + ",\"reason\":\"" + reason + "\"}");
+        }
+    }
+
+    /** Turns bytes into shares of the whole, a few dozen of them at most. */
+    private abstract static class Part implements Library.Progress {
+        private final long[] total; // may only be known once the copy is under way
+        private long told;
+
+        Part(long[] total) {
+            this.total = total;
+        }
+
+        abstract void at(double part);
+
+        @Override
+        public void onBytes(long done) {
+            if (total[0] <= 0 || done - told < total[0] / 40) return;
+            told = done;
+            at(Math.min(1.0, (double) done / total[0]));
+        }
+    }
+
+    private interface Copy {
+        void take(InputStream in, String name, long size) throws IOException;
+    }
+
+    /**
+     * Opens something another app has handed over.
+     *
+     * @param name where its name goes
+     * @return why it didn't work, or an empty string when it did
+     */
+    private static String copy(Context c, Uri uri, String[] name, Copy to) {
+        String called = null;
         long size = 0;
         try {
             Cursor q = c.getContentResolver().query(uri,
@@ -737,7 +1019,7 @@ public final class MainActivity extends Activity {
             if (q != null) {
                 try {
                     if (q.moveToFirst()) {
-                        name = q.getString(0);
+                        called = q.getString(0);
                         size = q.isNull(1) ? 0 : q.getLong(1);
                     }
                 } finally {
@@ -747,37 +1029,24 @@ public final class MainActivity extends Activity {
         } catch (RuntimeException ignored) {
             // some providers answer no questions; the copy below still works
         }
-        if (name == null) name = uri.getLastPathSegment();
-        if (name == null) name = "Book";
-        name = name.substring(name.lastIndexOf('/') + 1);
-        String reason;
+        if (called == null) called = uri.getLastPathSegment();
+        if (called != null) name[0] = called.substring(called.lastIndexOf('/') + 1);
         InputStream in = null;
         try {
             in = c.getContentResolver().openInputStream(uri);
             if (in == null) throw new IOException("no stream");
-            final long total = size;
-            Library.Added a = library.add(in, name, new Library.Progress() {
-                @Override
-                public void onBytes(long done) {
-                    if (total > 0) {
-                        tell("{\"type\":\"import\",\"stage\":\"progress\",\"index\":" + index + ",\"part\":"
-                                + Math.min(1.0, (double) done / total) + "}");
-                    }
-                }
-            });
-            tell("{\"type\":\"import\",\"stage\":\"added\",\"index\":" + index + ",\"id\":\"" + a.id
-                    + "\",\"isNew\":" + a.isNew + "}");
-            return;
+            to.take(in, name[0], size);
+            return "";
         } catch (Library.BadBook e) {
-            reason = e.reason;
+            return e.reason;
         } catch (SecurityException e) {
-            reason = "denied";
+            return "denied";
         } catch (IOException e) {
-            Log.w(TAG, "could not copy " + name, e);
-            reason = "damaged";
+            Log.w(TAG, "could not copy " + name[0], e);
+            return "damaged";
         } catch (RuntimeException e) {
-            Log.w(TAG, "could not copy " + name, e);
-            reason = "damaged";
+            Log.w(TAG, "could not copy " + name[0], e);
+            return "damaged";
         } finally {
             if (in != null) {
                 try {
@@ -787,8 +1056,6 @@ public final class MainActivity extends Activity {
                 }
             }
         }
-        tell("{\"type\":\"import\",\"stage\":\"failed\",\"index\":" + index + ",\"name\":" + Library.quote(name)
-                + ",\"reason\":\"" + reason + "\"}");
     }
 
     // ------------------------------------------------------------------ the two screens
@@ -993,6 +1260,12 @@ public final class MainActivity extends Activity {
             case KeyEvent.KEYCODE_BUTTON_START:
             case KeyEvent.KEYCODE_MENU: return "menu";
             case KeyEvent.KEYCODE_BUTTON_SELECT: return "select";
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: return "l3";
+            case KeyEvent.KEYCODE_BUTTON_THUMBR: return "r3";
+            case KeyEvent.KEYCODE_HEADSETHOOK:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: return "play";
             default: return null;
         }
     }

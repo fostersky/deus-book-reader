@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 export const SCREENS = { top: { viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 }, bottom: { viewport: { width: 620, height: 540 }, deviceScaleFactor: 2 },
   top225: { viewport: { width: 853, height: 480 }, deviceScaleFactor: 2.25 }, bottom3: { viewport: { width: 413, height: 360 }, deviceScaleFactor: 3 } };
 export async function start(screen = 'top', port = 8200, { query = '', gl = true } = {}) {
-  const b = await chromium.launch({ args: gl ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--disable-gpu', '--disable-3d-apis'] });
+  const b = await chromium.launch({ args: gl ? ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--autoplay-policy=no-user-gesture-required', '--disable-gpu', '--disable-3d-apis'] });
   const ctx = await b.newContext({ ...SCREENS[screen], hasTouch: true });
   const p = await ctx.newPage();
   p.problems = [];

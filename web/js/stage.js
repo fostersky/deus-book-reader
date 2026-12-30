@@ -171,6 +171,22 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+// A stretch of words lit up on a flat page, as if by a highlighter: laid over the print without hiding it.
+const MARK_VS = `
+attribute vec2 aPos; attribute vec2 aAt; attribute vec2 aHalf;
+uniform vec2 uRes; uniform vec4 uView;
+varying vec2 vAt; varying vec2 vHalf;
+void main(){ vec2 p = (aPos + uView.xy) * uView.z; gl_Position = vec4(p.x * 2.0 / uRes.x, p.y * 2.0 / uRes.y, 0.0, 1.0); vAt = aAt; vHalf = aHalf; }`;
+const MARK_FS = `
+precision highp float;
+varying vec2 vAt; varying vec2 vHalf; uniform vec3 uTint; uniform float uDark; uniform float uZoom;
+void main(){
+  float r = min(vHalf.y * 0.34, vHalf.x);
+  vec2 q = abs(vAt) - vHalf + r;
+  float a = clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r) * uZoom, 0.0, 1.0);
+  gl_FragColor = vec4(uDark > 0.5 ? uTint * a : mix(vec3(1.0), uTint, a), 1.0);
+}`;
+
 /**
  * The open book: table, covers, page edges, the two pages, and any sheets in the air.
  * Units are device pixels with the origin at the middle of the spine, y up.
@@ -211,6 +227,7 @@ export class Stage {
     const solid = ['aPos', 'aNormal', 'aUv'];
     this.pageP = prog(PAGE_VS, PAGE_FS, ['aPos', 'aUv', 'aS0', 'aS1', 'aS2']);
     this.leafP = prog(VS, LEAF_FS, solid); this.tableP = prog(VS, TABLE_FS, solid);
+    this.markP = prog(MARK_VS, MARK_FS, ['aPos', 'aAt', 'aHalf']);
     this.quad = gl.createBuffer();
     this.strip = new Float32Array((ROWS + 1) * 2 * 16);
     this.mesh = gl.createBuffer();
@@ -277,6 +294,7 @@ export class Stage {
    *   view             {x, y, z}
    *   cw, ch           size of the cover boards
    *   look             {paper, edge, dark, cover}
+   *   marks            [{x0, y0, x1, y1, tint}], words lit up on the flat pages
    * }
    */
   render(s) {
@@ -335,6 +353,7 @@ export class Stage {
       this.sheetBelow(side > 0 ? 0 : -w, side > 0 ? w : 0, h, leaves);
     }
 
+    if (s.marks && s.marks.length) this.light(s, view);
     if (!leaves.length) return;
     gl.useProgram(this.leafP.p);
     u = this.leafP.u;
@@ -370,6 +389,30 @@ export class Stage {
     }
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
+  }
+
+  light(s, view) {
+    const gl = this.gl, { u } = this.markP;
+    gl.useProgram(this.markP.p);
+    gl.uniform2f(u.uRes, this.W, this.H);
+    gl.uniform4fv(u.uView, view);
+    gl.uniform1f(u.uZoom, view[2]);
+    gl.uniform1f(u.uDark, s.look.dark ? 1 : 0);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    if (s.look.dark) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); else gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    this.attributes(3);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    for (const m of s.marks) {
+      const cx = (m.x0 + m.x1) / 2, cy = (m.y0 + m.y1) / 2, hx = Math.abs(m.x1 - m.x0) / 2, hy = Math.abs(m.y1 - m.y0) / 2, v = [];
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) v.push(cx + a * (hx + 1), cy + b * (hy + 1), a * (hx + 1), b * (hy + 1), hx, hy);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+      for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 24, i * 8);
+      gl.uniform3f(u.uTint, m.tint[0] / 255, m.tint[1] / 255, m.tint[2] / 255);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
   }
 
   attributes(n) { for (let i = 0; i < 5; i++) if (i < n) this.gl.enableVertexAttribArray(i); else this.gl.disableVertexAttribArray(i); }

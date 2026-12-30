@@ -34,13 +34,14 @@ function speed(p) {
 export class Reader {
   constructor(el, hooks) {
     this.el = el;
-    this.hooks = hooks; // {onChange, onTap, onEnd, onJump, onLink, askPassword}
+    this.hooks = hooks; // {onChange, onTap, onEnd, onJump, onLink, onHold, onMoved, askPassword}
     this.canvas = $('#stage', el);
     this.queue = new Queue();
     this.list = []; this.leaves = []; this.at = 0;
     this.gen = 0;
     this.view = { x: 0, y: 0, z: 1 };
     this.pointers = new Map();
+    this.marks = []; // words lit up: {ref, x, y, w, h, tint}, in page pixels from the left edge of the page's text
     this.clock = new Clock(() => { this.saveSoon(); this.hooks.onChange(); });
     this.bindTouch();
   }
@@ -122,7 +123,8 @@ export class Reader {
     clearTimeout(this.awake);
     this.queue.clear();
     this.gen++;
-    this.list = []; this.leaves = []; this.at = 0;
+    this.list = []; this.leaves = []; this.at = 0; this.marks = [];
+    clearTimeout(this.holding);
     this.drag = this.hold = this.glide = this.slide = this.pinch = null;
     this.pointers.clear();
     clearTimeout(this.settling); clearTimeout(this.sharpening); clearTimeout(this.tapTimer);
@@ -356,9 +358,10 @@ export class Reader {
     return this.leaves[this.at];
   }
 
-  moved(to) {
+  moved(to, by) {
     this.cur = to;
     this.held = false;
+    this.hooks.onMoved(to, by);
     if (this.view.z > 1) {
       const my = this.play(this.view.z);
       this.slide = null;
@@ -377,10 +380,10 @@ export class Reader {
     this.kick();
   }
 
-  /** Jump to a place: the book turns once, towards it. */
+  /** Jump to a place: the book turns once, towards it. by says who asked for it, if it wasn't the reader. */
   goTo(place, opts) { return this.isOpen && place ? this.next(() => this.jump(place, opts)) : Promise.resolve(); }
 
-  async jump(place, { remember = true } = {}) {
+  async jump(place, { remember = true, by } = {}) {
     const token = this.token, lay = this.lay, from = this.cur;
     const to = await this.book.spreadAt(place).catch(() => null);
     const ok = () => token === this.token && lay === this.lay && from === this.cur && !this.drag;
@@ -388,6 +391,12 @@ export class Reader {
     if (remember && this.anchor) { this.trail.push(this.anchor); this.hooks.onJump(); }
     await this.ensure(to, 12);
     if (!ok()) return;
+    if (document.hidden) { // nobody is looking, and nothing would move
+      this.list = [to]; this.leaves = []; this.at = 0;
+      this.moved(to, by);
+      this.kick(); this.settleSoon();
+      return;
+    }
     const dir = this.compare(to, from);
     const hard = this.book.boards && [from, to].some(s => s.right && s.right.k === 'cover');
     if (hard) await this.backing(dir > 0 ? to : from);
@@ -396,7 +405,7 @@ export class Reader {
     this.leaves = [{ t: dir > 0 ? 0 : 1, hard, twist: hard ? 0 : 0.2 }];
     this.at = dir > 0 ? 1 : 0;
     this.send(this.leaves[0], dir > 0 ? 1 : 0, hard ? 1000 : TURN * 1.1, ease.turn);
-    this.moved(to);
+    this.moved(to, by);
   }
 
   goBack() { const p = this.trail.pop(); if (p) this.goTo(p, { remember: false }); }
@@ -502,12 +511,26 @@ export class Reader {
         });
       }),
       stackL: S.L, stackR: S.R,
+      marks: leaves.length || gen !== this.gen ? null : this.lit(),
       board: g.boards ? { l: g.two ? (first.left ? -g.cw : 0) : -g.B, r: g.cw, h: g.ch / 2 } : null,
       shift, drop,
       view: this.view,
       look: { paper: g.tone.paper, edge: g.tone.edge, dark: g.tone.dark, cover: book.boardColour || [30, 22, 16], glow: 1 },
     });
   }
+
+  /** The words lit up at the moment, where they lie on the open book: from the middle of the spine, y up. */
+  lit() {
+    const { geo: g, cur, book } = this, out = [];
+    for (const m of this.marks) {
+      const key = book.keyOf(m.ref), side = cur.right && cur.right.k === 'page' && book.keyOf(cur.right) === key ? 1 : cur.left && cur.left.k === 'page' && book.keyOf(cur.left) === key ? 0 : -1;
+      if (side < 0) continue;
+      const x = m.x + (m.inset ? book.insetOf(side) : 0) - (side ? 0 : g.pw), y = g.ph / 2 - m.y;
+      out.push({ x0: x, x1: x + m.w, y0: y, y1: y - m.h, tint: m.tint });
+    }
+    return out;
+  }
+  light(marks) { this.marks = marks; this.kick(); }
 
   // ------------------------------------------------------------------ zoom
 
@@ -610,6 +633,8 @@ export class Reader {
     this.stirred = performance.now();
     this.wake();
     this.glide = this.slide = null;
+    clearTimeout(this.holding);
+    if (this.pointers.size === 1) this.holding = setTimeout(() => this.rested(e.pointerId), 480);
     if (this.pointers.size === 2) {
       if (this.drag) this.release(true);
       const [a, b] = [...this.pointers.values()];
@@ -686,7 +711,9 @@ export class Reader {
     this.pointers.delete(e.pointerId);
     this.lastUp = p;
     this.stirred = performance.now();
+    clearTimeout(this.holding);
     if (this.pinch) { if (this.pointers.size < 2) { this.pinch = null; this.sharpen(); } return; }
+    if (p.rested) return;
     if (this.drag) { this.release(cancelled); return; }
     if (p.end) { this.hooks.onEnd(p.end); return; }
     if (p.tried && !cancelled) { this.turn(p.tried); return; }
@@ -694,6 +721,14 @@ export class Reader {
     if (p.far) { this.fling(p); return; }
     if (Math.hypot(p.x - p.x0, p.y - p.y0) > 12 * this.dpr) return;
     this.tapped(p);
+  }
+
+  /** A finger that stays put on a word. */
+  rested(id) {
+    const p = this.pointers.get(id);
+    if (!p || this.pointers.size > 1 || this.drag || p.tried || p.far || p.end || Math.hypot(p.x - p.x0, p.y - p.y0) > 12 * this.dpr) return;
+    const hit = this.pageUnder(p);
+    if (hit && this.hooks.onHold(hit)) p.rested = p.tried = true;
   }
 
   fling(p) {
@@ -731,6 +766,12 @@ export class Reader {
   }
 
   async linkUnder(p) {
+    const hit = this.pageUnder(p);
+    return hit && this.book.tap(hit.ref, hit.side, hit.x, hit.y).catch(() => null);
+  }
+
+  /** Which page a finger is on, and where on it. */
+  pageUnder(p) {
     const g = this.geo, v = this.view, sp = this.cur;
     if (this.leaves.length || !sp) return null;
     const shut = g.two && (!sp.left || !sp.right);
@@ -738,8 +779,7 @@ export class Reader {
     const side = g.two && bx < 0 ? 0 : 1, ref = side ? sp.right : sp.left;
     if (!ref || ref.k !== 'page') return null;
     const x = side ? bx : bx + g.pw, y = by + g.ph / 2;
-    if (x < 0 || x > g.pw || y < 0 || y > g.ph) return null;
-    return this.book.tap(ref, side, x, y).catch(() => null);
+    return x < 0 || x > g.pw || y < 0 || y > g.ph ? null : { ref, side, x, y };
   }
 
   // ------------------------------------------------------------------ keeping the place

@@ -1,6 +1,7 @@
 import { makeTone, css } from './tone.js';
 import { paperSheet } from './paper.js';
 import { pagesOf } from './util.js';
+import { PdfText } from './pdftext.js';
 
 let lib = null;
 /** The PDF engine, loaded the first time a PDF is opened. Its heavy work happens off the main thread. */
@@ -213,6 +214,33 @@ export class PdfBook {
     }
     return null;
   }
+
+  // ------------------------------------------------------------------ reading aloud
+
+  get strips() { return this.n; }
+  get words() { return (this.pdfText = this.pdfText || new PdfText(this.doc)); }
+  strip(u) { return this.words.spoken(u); }
+  /** How a page of the PDF is laid onto the page on screen: x and y on screen are s times the PDF's own, moved by dx and dy. */
+  async fitted(p) {
+    const base = (await this.doc.getPage(p + 1)).getViewport({ scale: 1 }), usual = Math.abs(base.width / base.height - this.size.w / this.size.h) < 0.02, box = usual ? this.crop : [0, 0, 1, 1];
+    const bw = base.width * (box[2] - box[0]), bh = base.height * (box[3] - box[1]), s = Math.min(this.pw / bw, this.ph / bh);
+    return { s, dx: (this.pw - bw * s) / 2 - box[0] * base.width * s, dy: (this.ph - bh * s) / 2 - box[1] * base.height * s };
+  }
+  async spots(u, list) {
+    const { s, dx, dy } = await this.fitted(u), out = [];
+    for (const [from, to] of list) out.push((await this.words.spot(u, from, to)).map(r => ({ ref: { k: 'page', p: u }, x: r.x * s + dx, y: r.y * s + dy, w: r.w * s, h: r.h * s })));
+    return out;
+  }
+  insetOf() { return 0; }
+  async begins(ref) { return { u: ref.p, at: 0 }; }
+  async wordUnder(ref, side, x, y) {
+    for (const b of await this.strip(ref.p)) for (const m of b.text.matchAll(/\S+/g)) {
+      const from = b.at[m.index], to = b.at[m.index + m[0].length - 1] + 1;
+      if ((await this.spots(ref.p, [[from, to]]))[0].some(r => x >= r.x - 5 && x <= r.x + r.w + 5 && y >= r.y - 4 && y <= r.y + r.h + 4)) return { u: ref.p, at: from };
+    }
+    return null;
+  }
+  placeOfStrip(u) { return { p: u }; }
 
   close() {
     this.closed = true;

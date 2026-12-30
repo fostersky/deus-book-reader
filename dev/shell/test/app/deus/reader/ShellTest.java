@@ -61,7 +61,11 @@ public class ShellTest {
 
     static final String SHELF = "{\"view\":\"shelf\"}", BOOK = "{\"view\":\"book\"}", ID = "0f1b2ee7e2604b21";
 
-    public static void main(String[] x) throws Exception {
+    public static void main(String[] x) {
+        try { through(); } catch (Throwable e) { e.printStackTrace(); }
+        System.exit(3); // threads that copy files or fetch books would keep it running
+    }
+    static void through() throws Exception {
         Activity.files = Files.createTempDirectory("deus").toFile();
         top = new Display(0, "Built-in Screen", 1920, 1080, 0);
         ghost = new Display(2, "Built-in Screen", 1920, 1080, 8); // the one nobody sees
@@ -181,7 +185,67 @@ public class ShellTest {
         is("every new cover has a later time than the one before", v[0] < v[1] && v[1] < v[2] && v[2] < v[3] && v[3] < v[4], true);
         open(BOOK);
 
+        System.out.println("The voice, out of the app package itself");
+        is("no page may go online", android.webkit.WebSettings.blocked, true);
+        main().ran.clear(); bridge().say("v1", "heart", 1f, "50 157 86 54 57 135 16 65 156 102 61"); String spoke = waitFor("\"id\":\"v1\"", 60);
+        is("it speaks", spoke.contains("\"ok\":true"), true);
+        byte[] sound = all(MainActivity.answer(new Asked("/voice/v1"))); int sounds = sound.length < 4 ? 0 : (sound[0] & 255) | (sound[1] & 255) << 8;
+        is("a length for every sound, and one for the quiet at either end", sounds, 13); is("and between half a second and two of speech", sound.length > 24000 && sound.length < 100000, true);
+        is("each passage can be collected once", MainActivity.answer(new Asked("/voice/v1")).getStatusCode(), 404);
+        main().ran.clear(); bridge().say("v2", "nobody", 1f, "50 57"); is("a voice that isn't there: says so", waitFor("\"id\":\"v2\"", 20).contains("\"ok\":false"), true);
+        main().ran.clear(); bridge().say("v3", "emma", 1f, "50 57 54"); is("and the others still speak", waitFor("\"id\":\"v3\"", 20).contains("\"ok\":true"), true);
+        main().ran.clear(); for (int i = 0; i < 5; i++) bridge().say("w" + i, "heart", 1f, "50 157 86 54 57 135 16 65 156 102 61"); bridge().hush(); Thread.sleep(1500); Handler.pass(20); is("hushed: at most the one being said is heard of", heard(main(), "\"type\":\"voice\"") <= 1, true);
+
+        System.out.println("Android's own voice");
+        main().ran.clear(); bridge().speaks("s1", "es"); is("speaks Spanish", waitFor("s1", 5).contains("\"ok\":true"), true);
+        main().ran.clear(); bridge().speaks("s2", "ja"); is("doesn't speak Japanese", waitFor("s2", 5).contains("\"ok\":false"), true);
+        main().ran.clear(); bridge().sayPlain("p1", "es", 1.2f, "Hola mundo"); String s1 = waitFor("p1", 5);
+        is("says it, and when each word begins", s1.contains("\"ok\":true") && s1.contains("\"marks\":[[0,4,0],[5,10,500]]"), true); is("in the right language and speed", android.speech.tts.TextToSpeech.asked.toString(), "[lang es, rate 1.2, say Hola mundo]");
+        is("the sound is there", new String(all(MainActivity.answer(new Asked("/voice/p1")))), "RIFFHola mundo"); is("nothing is left lying about", spoken(), 0);
+        main().ran.clear(); bridge().sayPlain("p2", "es", 1f, "this will fail"); is("trouble is passed on", waitFor("p2", 5).contains("\"ok\":false"), true); is("  and tidied up", spoken(), 0);
+        is("one voice for all of that", android.speech.tts.TextToSpeech.made, 1); bridge().hush(); Handler.pass(20); is("hushed", android.speech.tts.TextToSpeech.stopped > 0, true);
+
+        System.out.println("With the screen off");
+        a.onStop(); is("normally the page sleeps", main().paused, true); a.onStart(); Handler.pass(50);
+        bridge().playing("Orthodoxy", "G. K. Chesterton", true); Handler.pass(20); is("asked to keep reading", Activity.serving, 1); a.onStop(); is("the page stays awake", main().paused, false); a.onStart(); Handler.pass(50);
+        bridge().playing("", "", false); Handler.pass(20); is("done", Activity.serving, 0); a.onStop(); is("sleeps again", main().paused, true); a.onStart(); Handler.pass(50); open(BOOK);
+
+        if (!System.getProperty("sounds").isEmpty()) {
+            System.out.println("An audiobook of one's own");
+            String dir = System.getProperty("sounds"); int before = Activity.asked.size();
+            bridge().pickAudio(ID); Handler.pass(20); is("asks for sound files", Arrays.toString(Activity.asked.get(before)), "[android.intent.action.OPEN_DOCUMENT, */*, 43]");
+            main().ran.clear(); Intent i = new Intent(); i.clip = new android.content.ClipData(); for (String n0 : new String[]{"Chapter 2.mp3", "Chapter 1.mp3", "gone", "private"}) i.clip.uris.add(new android.net.Uri("content://files" + dir + "/" + n0));
+            a.onActivityResult(43, -1, i); waitFor("\"stage\":\"end\"", 10);
+            is("two are copied", MainActivity.class.getClassLoader() != null && bridge().list().contains("\"audio\":[{\"n\":0,\"name\":\"Chapter 2.mp3\",\"size\":") && bridge().list().contains("{\"n\":1,\"name\":\"Chapter 1.mp3\""), true);
+            is("two are reported", heard(main(), "\"stage\":\"failed\"") + " " + heard(main(), "\"reason\":\"damaged\"") + " " + heard(main(), "\"reason\":\"denied\""), "2 1 1");
+            java.io.File f1 = new java.io.File(dir, "Chapter 2.mp3"); android.webkit.WebResourceResponse w = MainActivity.answer(new Asked("/book/" + ID + "/audio/0")); is("played whole", w.getStatusCode() + " " + w.getMimeType() + " " + all(w).length, "200 audio/mpeg " + f1.length());
+            w = MainActivity.answer(new Asked("/book/" + ID + "/audio/0").range("bytes=1000-")); is("or from the middle: the headers say where, and Android skips by itself", w.getStatusCode() + " " + w.getResponseHeaders().get("Content-Range") + " " + all(w).length, "206 bytes 1000-" + (f1.length() - 1) + "/" + f1.length() + " " + f1.length());
+            is("beyond the end", MainActivity.answer(new Asked("/book/" + ID + "/audio/0").range("bytes=99999999-")).getStatusCode(), 416);
+            bridge().removeAudio(ID, 0); is("one removed", bridge().list().contains("\"audio\":[{\"n\":1,"), true); bridge().removeAudio(ID, -1); is("all removed", bridge().list().contains("\"audio\":[]"), true); is("the book is still there", new java.io.File(home, "book.epub").exists(), true);
+            bridge().pickAudio(ID); Handler.pass(20); main().ran.clear(); a.onActivityResult(43, 0, null); Handler.pass(50); is("changing one's mind", heard(main(), "audio"), 0L);
+        }
+
+        if (!System.getProperty("gutenberg").isEmpty()) {
+            System.out.println("The free library");
+            java.lang.reflect.Field g = MainActivity.class.getDeclaredField("gutenberg"); g.setAccessible(true); is("asks Project Gutenberg, and nobody else", Gutenberg.SITE, "https://www.gutenberg.org");
+            java.lang.reflect.Field r = MainActivity.class.getDeclaredField("router"); r.setAccessible(true); java.lang.reflect.Field rg = Router.class.getDeclaredField("gutenberg"); rg.setAccessible(true);
+            Gutenberg here = new Gutenberg(new java.io.File(Activity.files, "cache"), System.getProperty("gutenberg")); g.set(null, here); rg.set(r.get(null), here);
+            main().ran.clear(); bridge().fetchFree(1342); String got = waitFor("\"stage\":\"added\"", 20); is("fetches a book", got.contains("\"type\":\"free\",\"id\":1342") && got.contains("\"isNew\":true"), true); is("  and says how far it is", heard(main(), "\"stage\":\"progress\"") > 2, true); is("  under its number", bridge().list().contains("pg1342.epub"), true);
+            main().ran.clear(); bridge().fetchFree(1342); is("not twice", waitFor("\"stage\":\"added\"", 20).contains("\"isNew\":false"), true);
+            main().ran.clear(); bridge().fetchFree(27); is("only the older kind of file", waitFor("\"id\":27,\"stage\":\"added\"", 20).contains("added"), true);
+            main().ran.clear(); bridge().fetchFree(28); is("none at all", waitFor("\"id\":28,\"stage\":\"failed\"", 20).contains("\"gone\""), true);
+            main().ran.clear(); bridge().fetchFree(29); is("broken off halfway", waitFor("\"id\":29,\"stage\":\"failed\"", 20).contains("\"damaged\""), true);
+            main().ran.clear(); bridge().fetchFree(13); is("asked to come back later", waitFor("\"id\":13,\"stage\":\"failed\"", 20).contains("\"busy\""), true);
+            is("nothing half-done is left", new java.io.File(Activity.files, "library").list((d, n1) -> n1.startsWith(".tmp")).length, 0);
+            byte[] c = all(MainActivity.answer(new Asked("/free/cover/1342"))); is("a cover", c.length > 500 && (c[0] & 255) == 0xff, true); is("  kept for next time", new java.io.File(Activity.files, "cache/covers/1342.jpg").length(), (long) c.length); is("no cover: nothing comes", all(MainActivity.answer(new Asked("/free/cover/84"))).length, 0); is("  and from then on it says so at once", MainActivity.answer(new Asked("/free/cover/84")).getStatusCode(), 404);
+            long asked = System.nanoTime(); android.webkit.WebResourceResponse slow = MainActivity.answer(new Asked("/free/cover/90001")); is("a slow cover holds nothing up", (System.nanoTime() - asked) / 1000000 < 200, true); is("  and still comes", all(slow).length > 500 && (System.nanoTime() - asked) / 1000000 > 2500, true);
+            Gutenberg off = new Gutenberg(new java.io.File(Activity.files, "cache"), "http://127.0.0.1:9"); g.set(null, off); main().ran.clear(); bridge().fetchFree(100); is("no connection", waitFor("\"id\":100,\"stage\":\"failed\"", 20).contains("\"offline\""), true);
+            is("any other address stays shut", MainActivity.answer(new Asked("https://example.com/x", true)).getStatusCode(), 404);
+        }
+
         System.out.println("Buttons");
+        main().ran.clear();
+        a.dispatchKeyEvent(down(106)); is("left stick pressed", last(main()), "window.deus&&deus.key('l3',0)"); a.dispatchKeyEvent(down(85)); is("play and pause on headphones", last(main()), "window.deus&&deus.key('play',0)");
         main().ran.clear();
         a.dispatchKeyEvent(down(103)); is("R1", last(main()), "window.deus&&deus.key('r1',0)");
         a.dispatchKeyEvent(down(102)); is("L1", last(main()), "window.deus&&deus.key('l1',0)");
@@ -199,7 +263,7 @@ public class ShellTest {
         int alive = 0; for (WebView w : WebView.all) if (!w.dead) alive++;
         is("no window and no page view left behind", windows() + " " + alive, "0 0"); is("no display listener left", DisplayManager.listeners.size(), 0);
         System.out.println(bad == 0 ? "\nall " + good + " right" : "\n" + bad + " WRONG of " + (bad + good));
-        System.exit(bad == 0 ? 0 : 1); // the thread that copies files would keep it running
+        System.exit(bad == 0 ? 0 : 1);
     }
     static String text(java.io.File dir, String name) throws Exception { java.io.File f = new java.io.File(dir, name); return f.exists() ? new String(Files.readAllBytes(f.toPath())) : "none"; }
     /** Comes back from the picker, and says what is on disk and what the page heard. */
@@ -210,6 +274,22 @@ public class ShellTest {
         Thread.sleep(150); Handler.pass(50); // the picture is read on a thread of its own
         String told = "silence"; for (String s : main().ran) if (s.contains("\"type\":\"photo\"")) told = s.contains("\"ok\":true") ? "ok" : s.replaceAll(".*\"reason\":\"(\\w+)\".*", "$1");
         return text(home, "photo.jpg") + " / " + told;
+    }
+    /** A request as Android's page view would make it. */
+    static class Asked implements android.webkit.WebResourceRequest {
+        final String url; final Map<String, String> head = new HashMap<>();
+        Asked(String path) { this("https://" + MainActivity.HOST + path, true); }
+        Asked(String url, boolean whole) { this.url = url; }
+        Asked range(String r) { head.put("Range", r); return this; }
+        public android.net.Uri getUrl() { return new android.net.Uri(url); }
+        public boolean isForMainFrame() { return false; } public boolean isRedirect() { return false; } public boolean hasGesture() { return false; } public String getMethod() { return "GET"; } public Map<String, String> getRequestHeaders() { return head; }
+    }
+    static byte[] all(android.webkit.WebResourceResponse r) throws Exception { return r.getData().readAllBytes(); }
+    static int spoken() { return new java.io.File(Activity.files, "cache").list((d, n) -> n.startsWith("spoken-")).length; }
+    /** Waits until the page has been told something. */
+    static String waitFor(String part, int seconds) throws Exception {
+        for (int i = 0; i < seconds * 50; i++) { Handler.pass(1); for (String s : new ArrayList<>(main().ran)) if (s.contains(part)) return s; Thread.sleep(20); }
+        return "never heard of it";
     }
     static int target() { bridge().swapScreen(); Handler.pass(20); return Activity.startedOn; }
 }

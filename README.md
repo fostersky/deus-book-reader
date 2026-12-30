@@ -1,6 +1,6 @@
 # Deus Book Reader
 
-An offline EPUB and PDF reader for the AYN Thor. Two facing pages, a real page turn, either screen.
+An EPUB and PDF reader for the AYN Thor. Two facing pages, a real page turn, either screen, and a voice that reads to you.
 
 ![A book open on the top screen; its cover, page, reading time and chapter on the bottom screen](docs/preview.jpg)
 
@@ -9,7 +9,14 @@ An offline EPUB and PDF reader for the AYN Thor. Two facing pages, a real page t
 - Keeps your page and your reading time for each book.
 - Gives a book the cover you want: a photo of your own, or plain cloth with its name on it.
 - Sets the pages the way you like them, down to how many words are on each one, for every book or for one.
-- Asks for no permissions and never goes online.
+- Reads a book aloud with an AI voice that runs on the device itself, lights up each word as it is said, and turns
+  the pages. Or plays an audiobook of your own beside the book.
+- Has a free library inside: more than 77,000 books from Project Gutenberg, with an Add button on each.
+- Goes online for that library only. Everything else works without internet, and nothing asks for a permission.
+
+![A page being read aloud with one word lit up, and the choice of voices](docs/listening.jpg)
+
+![The free library: shelves of books, each with an Add button](docs/free-library.jpg)
 
 ![Settings: a photo as the cover of a book, and the pages with a chosen number of words](docs/settings.jpg)
 
@@ -19,8 +26,10 @@ To install it, download the APK from [Releases](../../releases) on the Thor and 
 
 | Folder | What it holds |
 | --- | --- |
-| `android/` | The Android side: one activity, the window on the bottom screen, the book storage, and the class that serves files to the page. No permissions requested. |
-| `web/` | The app itself: shelf, reader, page-turn drawing, EPUB and PDF engines, fonts. |
+| `android/` | The Android side: one activity, the window on the bottom screen, the book storage, the voice, the downloads, and the class that serves files to the page. |
+| `web/` | The app itself: shelf, reader, page-turn drawing, EPUB and PDF engines, listening, free library, fonts. |
+| `voice/` | Fetches the voice and its engine, and makes the files that say how words are pronounced. |
+| `free/` | Makes the list of free books that comes with the app. |
 | `guide/` | Source of the "Start Here" book that appears on first launch. |
 | `art/` | Draws the app icon. |
 | `dev/` | Desktop test server and test scripts. `dev/shell/` runs the Android classes without Android. |
@@ -28,7 +37,9 @@ To install it, download the APK from [Releases](../../releases) on the Thor and 
 How it fits together:
 
 - `MainActivity.java` shows a full-screen WebView. Every request the page makes is answered from inside the
-  app by `Router.java`; nothing goes to the network.
+  app by `Router.java`; the page and the books in it have no way to the network.
+- `Gutenberg.java` is the only class that goes online. It fetches covers and books from www.gutenberg.org, when
+  somebody looks through the free library. `web/js/free.js` is that screen and `catalog.js` searches its list.
 - `Library.java` keeps each book in its own folder, named after the file's own fingerprint, so adding a book
   twice finds the first copy and its place. A cover of your own never replaces the one the book came with.
 - `web/js/chapter.js` and `painter.js` let the browser lay out an EPUB chapter in columns, then paint each
@@ -42,12 +53,24 @@ How it fits together:
   one.
 - `web/js/epubbook.js` works out the size of the letters from the number of words asked for: it measures the longest
   chapter once and goes by that, so the number is close but not exact.
+- `web/js/speech.js` cuts a book into passages. `say.js` turns them into sounds, with the help of a dictionary, a tagger
+  that tells "a tear" from "to tear" (`tagger.js`), and a guesser for words that are in no dictionary (`guesser.js`).
+  `Narrator.java` and `Voice.java` make speech of the sounds, and say when each one begins and ends.
+- `web/js/teller.js` plays that speech, lights up the words and turns the pages. `tape.js` plays an audiobook instead, and
+  `listen.js` is the player and everything that can be set about it. Books that aren't in English are read by
+  Android's own voice (`Speaker.java`).
+- `Reading.java` keeps the voice going with the screen off, for those who choose that. Otherwise it pauses.
 - `web/js/clock.js` counts reading time. The total is saved with the book's place, in its `state.json`.
 
 ## Building
 
 Needs Linux with `javac` and the Ubuntu packages `aapt apksigner zipalign dalvik-exchange`, plus an Android 34
-`android.jar`, which is part of the Android SDK.
+`android.jar`, which is part of the Android SDK. The voice and its engine are too big for this repository. Fetch them
+once, about 670 MB; that takes `curl`, `unzip` and Python with `numpy` and `onnx`:
+
+    voice/get.sh
+
+Then build:
 
     ANDROID_JAR=/path/to/android.jar ./build.sh
 
@@ -74,7 +97,12 @@ The scripts need Node 21.2 or later and Playwright:
 `dev/serve.sh <port> <books...>` runs the app in a desktop browser at `http://127.0.0.1:<port>/app/index.html`,
 using the same storage and file-serving classes as the app on the Thor. Compile the server first:
 
-    javac -d out/dev dev/DevServer.java android/java/app/deus/reader/Library.java android/java/app/deus/reader/Router.java
+    voice/get.sh && dev/engine.sh
+    javac -d out/dev -cp out/engine/classes dev/DevServer.java android/java/app/deus/reader/{Library,Router,Voice,Narrator,Gutenberg}.java
+
+`dev/engine.sh` makes the voice speak on a desktop, on 64-bit Linux only. With `DEUS=-Ddeus.quick=true` in front of
+`dev/serve.sh` the voice is silent and takes no time, which is what most of the listening tests want. With
+`DEUS=-Ddeus.gutenberg=http://127.0.0.1:8300` free books come from `dev/gutenberg.mjs`, a stand-in for the real site.
 
 The test scripts in `dev/` expect that server and look for test books in `/tmp/books`. `makepdfs.mjs` and `hostile.py`
 make some of them. The others are free books from Standard Ebooks, Project Gutenberg and the EPUB 3 samples, and are
@@ -84,18 +112,29 @@ For the bottom screen, open `http://127.0.0.1:<port>/app/lower.html` in a second
 tabs talk to each other as the two screens do. `dev/two.mjs` sets this up for the test scripts.
 
 Checked this way, at both Thor screen sizes and in Chromium 110 as well as a current one: opening, turning, jumping,
-adding, removing, settings, covers, passwords, links, damaged files, the reading clock, both screens together, updating
-from 1.0 and from 1.1, and random impatient button-mashing.
+adding, removing, settings, covers, passwords, links, damaged files, the reading clock, both screens together, the player,
+audiobooks, the free library, updating from every earlier version, and random impatient button-mashing.
 
-`dev/shell/run.sh <android.jar>` runs `MainActivity` and `LowerScreen` against stand-ins for Android's own classes:
-choosing the right screen, showing and losing the bottom window, moving between screens, opening from the icon,
-fetching a photo for a cover, and the buttons.
+The voice was checked by letting a speech recognizer write down nine minutes of it, in all twelve voices: 0.7% of the words
+came out differently, all of them names or other spellings of the same word. Nine words out of ten lit up between 0.08
+seconds before and 0.16 seconds after they were said.
+
+`dev/shell/run.sh <android.jar> <app.apk> <address of the stand-in site> <folder with audio>` runs the app's Android classes
+against stand-ins for Android's own: choosing the right screen, showing and losing the bottom window, moving between
+screens, opening from the icon, fetching a photo for a cover, the buttons, the voice as packed in the finished app,
+audiobook files, free downloads, and the screen going off. `dev/tape.mjs` says what has to be in the folder.
 
 Not checked: the app running on Android itself. Stand-ins only show that the code does what was intended, not that a
-real Thor behaves as expected. The pickers for books and photos have only been read, never run.
+real Thor behaves as expected. The pickers for books, photos and audio have only been read, never run. The app has not
+yet fetched a book from the real Project Gutenberg, only from the stand-in; books made with its own tool, ebookmaker, open
+and are read out as they should. How fast the voice is on a Thor is an estimate: about half a second of work for every
+second of speech.
 
 ## Versions
 
+- **1.3** Listening: an AI voice reads any book in English aloud, with twelve voices to choose from, and lights up each word
+  as it is said; other languages are read by Android's own voice; or add an audiobook of your own. A free library with
+  more than 77,000 books from Project Gutenberg. The app grew from 4 MB to 108 MB, nearly all of it the voice.
 - **1.2** A Settings screen. Each book can wear a photo or plain cloth, with the binding, title and author of your
   choice. Pages can be set by the number of words on them, with more papers and typefaces, spacing, margins,
   alignment and paragraph styles, for all books or for one. Fixed: the place in a book slipped back a little each time
@@ -111,5 +150,14 @@ real Thor behaves as expected. The pickers for books and photos have only been r
 pdf.js (Apache 2.0), Hyphen (MIT), and the typefaces IM Fell Double Pica, EB Garamond, Alegreya, Alegreya Sans,
 Literata and Atkinson Hyperlegible. Their licenses sit beside them in `web/vendor` and `web/fonts`. `npm run vendor`
 copies them there again from the packages in `package.json`.
+
+The voice is Kokoro-82M (Apache 2.0) and runs on ONNX Runtime (MIT). Pronunciations come from the dictionaries of misaki
+(Apache 2.0), and the tagger learned from spaCy's English model (MIT). `web/voice` holds their licenses and a list of what was
+changed.
+
+The free books are Project Gutenberg's. The list of them is made from its catalog, which is in the public domain, in the
+copy that DataHub keeps. Nearly all of those books are out of copyright in the United States, and the rest may be given
+away there; elsewhere, check the law where you are.
+Deus is not connected with Project Gutenberg.
 
 The book in the pictures is G. K. Chesterton's *Orthodoxy*, in the free edition by Standard Ebooks.

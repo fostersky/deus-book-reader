@@ -65,6 +65,28 @@ function squeezed(e, room, size) {
   return !(m && ['margin-left', 'margin-right'].some(k => String(m.get(k)) === 'auto'));
 }
 
+// Not for reading out: things that aren't words, page numbers from the printed book, and what is said to be hidden.
+const MUTE = new Set(['script', 'style', 'template', 'noscript', 'rt', 'rp', 'svg', 'math', 'canvas', 'video', 'audio', 'select', 'button']);
+const ASIDES = '[aria-hidden="true"],[role~="doc-pagebreak"],[role~="doc-noteref"],[role~="doc-toc"],[*|type~="pagebreak"],[*|type~="noteref"],[*|type~="toc"],[*|type~="landmarks"],[*|type~="page-list"],.pg-boilerplate,#pg-header,#pg-footer,.pagenum,.pageno,.page-number,.x-ebookmaker-pageno';
+/** A little number or star that leads to a note. */
+function noteMark(e) {
+  if (e.localName !== 'sup' && e.localName !== 'a') return false;
+  const t = e.textContent.trim();
+  if (!/^[\[(]?(\d{1,4}|[*\u2020\u2021\u00a7]{1,3}|[a-z])[\])]?$/i.test(t)) return false;
+  if (e.localName === 'sup') return !!e.querySelector('a[href]') || !!e.closest('a[href]') || /^[\[(*\u2020\u2021]/.test(t);
+  return !!e.closest('sup') || !!e.querySelector('sup') || (e.hasAttribute('href') && (/^\[.+\]$/.test(t) || /fn|noteref|footnote/i.test(e.className)));
+}
+const inside = a => !/^[a-z]+:/i.test(a.getAttribute('href')); // leads to another place in the book
+/** Tables and lists of which nearly every row leads somewhere else: contents, pictures, an index. */
+function listings(doc) {
+  return new Set([...doc.querySelectorAll('table,ul,ol,dl')].filter(e => {
+    const rows = [...e.querySelectorAll(e.localName === 'table' ? 'tr' : e.localName === 'dl' ? 'dt,dd' : 'li')].filter(r => /\S/.test(r.textContent));
+    const led = rows.length > 4 ? rows.filter(r => [...r.querySelectorAll('a[href]')].some(a => inside(a) && !noteMark(a) && !a.closest('sup'))).length : 0;
+    return led > 4 && led >= rows.length * 0.6;
+  }));
+}
+const LISTING = /^((table of )?contents|(list of )?(illustrations|pictures|plates|maps|figures|tables))\W*$/i;
+
 /** One file of the book, laid out into columns in a hidden frame: column n is page n. */
 export class Chapter {
   /**
@@ -318,7 +340,7 @@ export class Chapter {
     const empty = !/\S/.test(doc.body.textContent) && !doc.querySelector('img,svg,video,canvas,hr,math');
     if (empty && !this.layout.fixed) this.pages = 0;
     this.indexed = false;
-    this.map = null;
+    this.map = this.said = null;
   }
 
   ready() {
@@ -429,6 +451,95 @@ export class Chapter {
     return best ? best.getAttribute('href') : null;
   }
 
+  // ------------------------------------------------------------------ reading aloud
+
+  /**
+   * The text as somebody would read it out, paragraph by paragraph: [{text, at, head}]. at[k] is the place in the
+   * chapter of the k-th character of text. Page numbers, note marks and whatever is hidden are left out.
+   */
+  spoken() {
+    if (!this.doc) return [];
+    if (this.said) return this.said;
+    const { doc, win } = this, map = new Map(this.textMap().map(t => [t.node, t.at])), out = [], shown = new Map();
+    const inline = e => {
+      if (!shown.has(e)) { const cs = win.getComputedStyle(e); shown.set(e, cs.display === 'none' || cs.visibility === 'hidden' ? 0 : /^(inline|contents|ruby)/.test(cs.display) ? 1 : 2); }
+      return shown.get(e);
+    };
+    let block = null, last = null;
+    const lists = listings(doc), left = n => { if (lists.has(n) && out.length) out[out.length - 1].before = true; return 2; };
+    const w = doc.createTreeWalker(doc.body, 5, n => n.nodeType === 3 ? 1 : lists.has(n) ? left(n) : MUTE.has(n.localName) || n.matches(ASIDES) || !inline(n) || noteMark(n) ? 2 : 1);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.nodeType === 1) { if (n.localName === 'br') last = last && ' '; else if (inline(n) === 2) block = null; continue; }
+      let e = n.parentElement;
+      while (e !== doc.body && inline(e) === 1) e = e.parentElement;
+      if (!block || block.e !== e) {
+        if (!/\S/.test(n.data)) continue;
+        block = { e, text: '', at: [], linked: 0, head: /^h[1-6]$/.test(e.localName) || !!e.closest('h1,h2,h3,h4,h5,h6,hgroup') };
+        out.push(block);
+        last = null;
+      }
+      let at = map.get(n);
+      if (at === undefined) { last = last && ' '; continue; } // nothing but space
+      const link = n.parentElement.closest('a[href]'), had = block.text.length;
+      for (const c of n.data) {
+        if (c === SHY) continue;
+        const step = c.length;
+        if (/\s/.test(c)) last = last && ' '; else if (!/[\u200b-\u200d\u2060\ufeff]/.test(c)) {
+          if (last === ' ') { block.text += ' '; block.at.push(at); }
+          block.text += c;
+          for (let k = 0; k < step; k++) block.at.push(at + k);
+          last = c;
+        }
+        at += step;
+      }
+      if (link && inside(link)) block.linked += block.text.length - had;
+    }
+    // a run of lines that are nothing but links is a table of contents: to look at, not to listen to
+    const listed = b => b.linked > b.text.length * 0.6, contents = out.filter(listed).length > 4, words = out.filter(b => /[\p{L}\p{N}]/u.test(b.text));
+    // and neither is the heading over one
+    const mute = (b, i) => (contents && listed(b)) || (LISTING.test(b.text) && (b.before || (contents && words[i + 1] && listed(words[i + 1]))));
+    return (this.said = words.filter((b, i) => !mute(b, i)).map(({ text, at, head }) => ({ text, at, head })));
+  }
+
+  /** Where the text between two places in the chapter stands: [{page, x, y, w, h}], in layout pixels from the top left of the page's text. */
+  spot(from, to) {
+    if (!this.doc) return [];
+    const map = this.textMap(), out = [];
+    let lo = 0, hi = map.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (map[m].at <= from) lo = m; else hi = m - 1; }
+    const range = this.doc.createRange();
+    for (let k = lo; k < map.length && map[k].at < to; k++) {
+      const t = map[k], d = t.node.data, index = o => { let i = 0; for (let n = o - t.at; i < d.length && (n > 0 || d[i] === SHY); i++) if (d[i] !== SHY) n--; return i; };
+      const a = index(Math.max(from, t.at)), b = to >= t.at + t.len ? d.length : index(to);
+      if (b <= a) continue;
+      range.setStart(t.node, a); range.setEnd(t.node, b);
+      for (const r of range.getClientRects()) {
+        if (r.width < 0.5 || !r.height) continue;
+        const page = this.colOf(r), x = r.left - this.painter.left(page), last = out[out.length - 1];
+        if (x < -this.layout.cw || x > this.layout.cw * 1.5) continue; // moved out of sight by the book
+        if (last && last.page === page && Math.abs(last.y - r.top) < r.height * 0.4 && x <= last.x + last.w + 1.5 && x >= last.x) { last.w = Math.max(last.w, x + r.width - last.x); continue; } // the same line goes on
+        out.push({ page, x, y: r.top, w: r.width, h: r.height });
+      }
+    }
+    return out;
+  }
+
+  /** The place in the chapter of the word under a finger, or -1. */
+  wordAt(page, x, y) {
+    if (!this.doc) return -1;
+    const near = r => r && r.left - 3 <= x + this.painter.left(page) && r.right + 3 >= x + this.painter.left(page) && r.top - 4 <= y && r.bottom + 4 >= y;
+    for (const b of this.spoken()) {
+      // paragraphs that don't touch the spot are ruled out by their first and last line
+      const box = this.spot(b.at[0], b.at[b.at.length - 1] + 1).filter(r => r.page === page);
+      if (!box.length || y < box[0].y - 4 || y > box[box.length - 1].y + box[box.length - 1].h + 4) continue;
+      for (const m of b.text.matchAll(/\S+/g)) {
+        const from = b.at[m.index], to = b.at[m.index + m[0].length - 1] + 1;
+        if (this.spot(from, to).some(r => r.page === page && near({ left: r.x + this.painter.left(page), right: r.x + r.w + this.painter.left(page), top: r.y, bottom: r.y + r.h }))) return from;
+      }
+    }
+    return -1;
+  }
+
   // ------------------------------------------------------------------ drawing
 
   canvas(w, h) {
@@ -455,7 +566,7 @@ export class Chapter {
   destroy() {
     if (this.painter) this.painter.dispose();
     if (this.frame) this.frame.remove();
-    this.frame = this.doc = this.win = this.painter = this.map = null;
+    this.frame = this.doc = this.win = this.painter = this.map = this.said = null;
     this.gone = true;
   }
 }

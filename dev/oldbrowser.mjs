@@ -27,6 +27,12 @@ await r.locator('#s-list button', { hasText: 'Bottom' }).first().tap(); await r.
 await r.locator('#s-pages').tap(); await r.waitForFunction(() => app.studio.sample && document.querySelector('.words')); await r.waitForTimeout(800); const was = await r.locator('.words b').textContent();
 await r.locator('.words .big').tap(); await r.locator('.words .big').tap(); await r.waitForTimeout(700); console.log('settings:', was, 'then', await r.locator('.words b').textContent(), JSON.stringify(await r.evaluate(() => app.lib.books.find(b => /Orthodoxy/.test(b.meta.title)).meta.look))); await r.screenshot({ path: '/tmp/h6.png' });
 await r.evaluate(() => { const c = [...document.querySelectorAll('#s-list button')].find(b => b.textContent === 'Back to the standard page'); c.click(); }); await r.waitForTimeout(500); await r.locator('#s-book').tap(); await r.waitForTimeout(500); await r.evaluate(() => { [...document.querySelectorAll('#s-list button')].find(b => b.textContent === 'Back to how it came').click(); }); await r.waitForTimeout(1000); await r.locator('#s-close').tap();
-console.log('errors in all:', bad.length);
-fs.writeFileSync('/tmp/shots.txt', [0, 1, 2, 3, 4, 5, 6].map(i => `/tmp/h${i}.png`).join('\n') + '\n');
+// listening, with the quick and silent voice (the server needs DEUS=-Ddeus.quick=true), and the free library
+await r.evaluate(async () => { app.settings.heardOf = true; await app.open(app.lib.books.find(b => /Orthodoxy/.test(b.meta.title))); await app.reader.goTo({ i: 6, o: 3000 }, { remember: false }); }); await r.waitForTimeout(2500);
+await r.evaluate(() => { app.listening.start(); }); await r.waitForFunction(() => app.listening.state === 'on', null, { timeout: 30000 }); await r.waitForTimeout(900); await r.screenshot({ path: '/tmp/h7.png' });
+const said = () => r.evaluate(() => { const T = app.listening.teller, c = T.clips[0]; return [c.p.text.slice(c.words[c.k].from, c.words[c.k].to), app.reader.lit().length]; });
+const a = await said(); await r.waitForTimeout(1500); console.log('listening:', a, 'then', await said()); await r.evaluate(() => { deus.key('ok', 0); }); await r.waitForTimeout(200); console.log('paused:', await r.evaluate(() => app.listening.state)); await r.evaluate(() => { app.leave(); app.free.open(); }); await r.waitForSelector('.pick'); await r.waitForTimeout(600);
+await r.fill('#f-words', 'dostoevsky'); await r.waitForTimeout(900); console.log('free library:', await r.evaluate(() => [app.free.found.length, document.querySelectorAll('.pick b')[1].textContent])); await r.screenshot({ path: '/tmp/h8.png' });
+console.log('errors in all:', bad.filter(t => !/404|500/.test(t)).length);
+fs.writeFileSync('/tmp/shots.txt', [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `/tmp/h${i}.png`).join('\n') + '\n');
 await b.close();

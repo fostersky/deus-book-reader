@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.deus.reader"
-    android:versionCode="3"
-    android:versionName="1.2">
+    android:versionCode="4"
+    android:versionName="1.3">
 
-    <!-- No permissions at all: files arrive through the system picker, and nothing goes online. -->
+    <!-- Only for the free library, and only Gutenberg.java uses it: neither the app's page nor a book can go online. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only for reading on with the screen off, for those who switch that on. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
@@ -19,6 +28,8 @@
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:resizeableActivity="true"
+        android:usesCleartextTraffic="false"
+        android:extractNativeLibs="true"
         android:supportsRtl="false">
 
         <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
@@ -55,5 +66,10 @@
                 <data android:mimeType="application/x-pdf" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".Reading"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

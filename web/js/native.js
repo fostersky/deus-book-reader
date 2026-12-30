@@ -10,6 +10,10 @@ function dev(method, query = {}, body) {
 }
 
 const listeners = {};
+const waiting = new Map(); // passages being spoken, and who is waiting for each
+const waitFor = id => new Promise(done => waiting.set(id, done));
+listeners.voice = [ev => { const go = waiting.get(ev.id); waiting.delete(ev.id); if (go) go(ev); }];
+const devPost = (method, query, body, id) => fetch(`/dev/${method}?${new URLSearchParams(query)}`, { method: 'POST', body }).then(r => r.json(), e => ({ ok: false, reason: String(e) })).then(r => window.deus.on({ type: 'voice', id, ...r }));
 // In a desktop browser the bottom screen is a second tab, and the two talk directly.
 const tab = !N && 'BroadcastChannel' in window ? new BroadcastChannel('deus') : null;
 let said = '';
@@ -39,6 +43,35 @@ export const native = {
   leave: () => N && N.leave(),
   /** Puts a book that ships inside the app on the shelf. */
   addBundled: name => N ? N.addBundled(name) : dev('add', { path: `web/${name}` }),
+  /** Has the built-in voice say something: {id, voice, speed, sounds}. Resolves with {ok, reason, ms}; the sound itself is then at /voice/<id>. */
+  say: job => {
+    const r = waitFor(job.id);
+    if (N) N.say(job.id, job.voice, job.speed, job.sounds); else devPost('say', { id: job.id, voice: job.voice, speed: job.speed }, job.sounds, job.id);
+    return r;
+  },
+  /** The same with Android's voice for a language: {id, lang, speed, text}. Also resolves with marks: [from, to, sample] for each word. */
+  sayPlain: job => {
+    const r = waitFor(job.id);
+    if (N) N.sayPlain(job.id, job.lang, job.speed, job.text); else devPost('plain', { id: job.id, speed: job.speed }, job.text, job.id);
+    return r;
+  },
+  /** Lets go of everything that is still waiting to be said. */
+  hush: () => { for (const [id, go] of [...waiting]) { waiting.delete(id); go({ ok: false, reason: 'hushed' }); } if (N) N.hush(); else dev('hush'); },
+  /** Lets a book be read on with the screen off, as long as there is a title. */
+  playing: (title, by, going) => N && N.playing(title, by, going),
+  /** Gets the built-in voice ready before it is needed. */
+  warm: () => N && N.warm(),
+  /** Whether Android has a voice for a language. */
+  speaks: lang => {
+    const id = `speaks-${lang}`, r = waitFor(id);
+    if (N) N.speaks(id, lang); else window.deus.on({ type: 'voice', id, ok: /^(en|es|de)$/.test(lang), reason: '' });
+    return r.then(ev => ev.ok);
+  },
+  /** Fetches a free book by its number at Project Gutenberg. News of it comes in "free" events. */
+  fetchFree: id => N ? N.fetchFree(id) : fetch(`/dev/free?id=${id}`, { method: 'POST' }).then(r => r.json()).then(r => window.deus.on({ type: 'free', id, ...r })),
+  /** Lets audio files be chosen for a book. News of them comes in "audio" events. */
+  pickAudio: id => N ? N.pickAudio(id) : document.dispatchEvent(new CustomEvent('dev-audio', { detail: id })),
+  removeAudio: (id, n) => N ? N.removeAudio(id, n) : dev('removeAudio', { id, n }),
   ready: () => N && N.ready(),
   on(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
 };

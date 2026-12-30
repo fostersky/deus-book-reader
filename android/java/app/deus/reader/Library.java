@@ -29,6 +29,7 @@ import java.util.zip.ZipFile;
  * The shelf on disk. One folder per book:
  *   library/<id>/book.epub | book.pdf, info.json, meta.json, state.json, cover.jpg
  *   and, once its look has been changed, own.jpg (the cover it came with) and photo.jpg
+ *   and, with an audiobook, audio/<number>~<name of the file>
  * The id is taken from the file's own SHA-1, so adding the same book twice finds the first copy
  * and keeps its reading position.
  *
@@ -123,7 +124,7 @@ public final class Library {
                 os.write(buf, 0, n);
                 md.update(buf, 0, n);
                 done += n;
-                if (progress != null && done - told > (1 << 20)) {
+                if (progress != null && done - told > (1 << 17)) {
                     told = done;
                     progress.onBytes(done);
                 }
@@ -191,6 +192,7 @@ public final class Library {
                 sb.append(",\"state\":").append(quote(readText(new File(d, "state.json"))));
                 sb.append(",\"cover\":").append(new File(d, "cover.jpg").lastModified()); // 0 when there is none
                 sb.append(",\"photo\":").append(new File(d, "photo.jpg").lastModified());
+                sb.append(",\"audio\":").append(audioList(d));
                 sb.append('}');
             }
         }
@@ -274,6 +276,75 @@ public final class Library {
 
     public boolean saveShared(String name, String text) {
         return name.matches("[a-z]{1,20}") && writeQuietly(new File(root, name + ".json"), text.getBytes(UTF8));
+    }
+
+    // ---------------------------------------------------------------- audiobooks
+
+    private static int audioNumber(File f) {
+        Matcher m = Pattern.compile("([0-9]{1,6})~.*", Pattern.DOTALL).matcher(f.getName());
+        return m.matches() ? Integer.parseInt(m.group(1)) : -1;
+    }
+
+    private static String audioList(File dir) {
+        File[] all = new File(dir, "audio").listFiles();
+        StringBuilder sb = new StringBuilder("[");
+        if (all != null) {
+            Arrays.sort(all);
+            for (File f : all) {
+                int n = audioNumber(f);
+                if (n < 0) continue;
+                if (sb.length() > 1) sb.append(',');
+                sb.append("{\"n\":").append(n).append(",\"name\":").append(quote(f.getName().substring(f.getName().indexOf('~') + 1)))
+                        .append(",\"size\":").append(f.length()).append('}');
+            }
+        }
+        return sb.append(']').toString();
+    }
+
+    /** Adds a sound file to a book's audiobook. Returns its number. */
+    public int addAudio(String id, InputStream in, String displayName, Progress progress) throws IOException {
+        if (fileOf(id) == null) throw new BadBook("damaged");
+        File dir = new File(root, id + "/audio");
+        dir.mkdirs();
+        int n = 0;
+        File[] all = dir.listFiles();
+        if (all != null) {
+            for (File f : all) {
+                if (f.getName().startsWith(".tmp-")) f.delete(); // a copy that was broken off
+                n = Math.max(n, audioNumber(f) + 1);
+            }
+        }
+        String name = String.valueOf(displayName).replaceAll("[\\p{Cntrl}/\\\\]", " ").trim();
+        int dot = name.lastIndexOf('.');
+        String end = dot > 0 && name.length() - dot <= 6 ? name.substring(dot) : "";
+        name = name.substring(0, name.length() - end.length());
+        while ((name + end).getBytes(UTF8).length > 180) name = name.substring(0, name.length() - 1);
+        File tmp = new File(dir, ".tmp-" + n);
+        try {
+            copyHashed(in, tmp, progress);
+            if (tmp.length() == 0) throw new BadBook("empty");
+            if (!tmp.renameTo(new File(dir, String.format(Locale.ROOT, "%04d~", n) + name + end))) throw new BadBook("nospace");
+        } finally {
+            tmp.delete();
+        }
+        return n;
+    }
+
+    /** @param n the number of the file, or -1 for the whole audiobook */
+    public void removeAudio(String id, int n) {
+        if (!isId(id)) return;
+        File dir = new File(root, id + "/audio");
+        if (n < 0) deleteTree(dir);
+        else {
+            File f = audio(id, n);
+            if (f != null) f.delete();
+        }
+    }
+
+    File audio(String id, int n) {
+        File[] all = isId(id) && n >= 0 ? new File(root, id + "/audio").listFiles() : null;
+        if (all != null) for (File f : all) if (audioNumber(f) == n) return f;
+        return null;
     }
 
     // ---------------------------------------------------------------- reading

@@ -39,6 +39,15 @@ export class FlatStage {
       this.flat(this.tex.get(ref.key), s, side > 0 ? 0 : -w, w, h);
       if (!ref.hard) this.fold(side, w, h);
     }
+    if (s.marks && s.marks.length) {
+      x.globalCompositeOperation = s.look.dark ? 'screen' : 'multiply';
+      for (const m of s.marks) {
+        const l = Math.min(m.x0, m.x1), t = -Math.max(m.y0, m.y1), w = Math.abs(m.x1 - m.x0), h = Math.abs(m.y1 - m.y0), r = Math.min(h * 0.17, w / 2);
+        x.fillStyle = css(m.tint);
+        x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); x.fill();
+      }
+      x.globalCompositeOperation = 'source-over';
+    }
     for (let i = s.leaves.length - 1; i >= 0; i--) if (s.leaves[i].t < 0.5) this.leaf(s.leaves[i], s);
     for (const l of s.leaves) if (l.t >= 0.5) this.leaf(l, s);
   }

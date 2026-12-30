@@ -15,7 +15,7 @@ try {
     if (!(await beat(() => app.studio.shown || document.body.classList.contains('reading')))) await beat(() => { app.studio.open(); });
     if (a[0] === 'press') await beat(f => { if (!document.querySelector('#dialog').hidden) { deus.back(); return; } const l = [...document.querySelectorAll('#s-list button')].filter(x => !/photo|Change the/i.test(x.getAttribute('aria-label') || x.textContent)); const x = l[Math.floor(f * l.length)]; if (x) x.click(); }, a[1]);
     if (a[0] === 'slide') await beat(([f, v]) => { const l = [...document.querySelectorAll('#s-list input[type=range]')], x = l[Math.floor(f * l.length)]; if (!x) return; for (const k of [0.3, 0.7, 1]) { x.value = +x.value + (v * x.max - x.value) * k; x.dispatchEvent(new Event('input')); } x.dispatchEvent(new Event('change')); }, a.slice(1));
-    if (a[0] === 'tab') await beat(() => { if (app.studio.shown) document.querySelector(app.studio.tab === 'book' ? '#s-pages' : '#s-book').click(); });
+    if (a[0] === 'tab') await beat(() => { if (app.studio.shown) document.querySelector({ book: '#s-pages', pages: '#s-listen', listen: '#s-book' }[app.studio.tab]).click(); });
     if (a[0] === 'along') await beat(d => { if (app.studio.shown) app.studio.along(d); }, a[1]);
     if (a[0] === 'close and open') await beat(() => { app.studio.close(); if (!document.body.classList.contains('reading')) app.studio.open(); });
     if (a[0] === 'drag') { const q = await beat(() => { const r = document.querySelector('.tome canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }); if (q[2]) { await p.mouse.move(q[0] + q[2] * .5, q[1] + q[3] * .5); await p.mouse.down(); await p.mouse.move(q[0] + q[2] * a[1], q[1] + q[3] * a[2], { steps: 4 }); await p.mouse.up(); } }

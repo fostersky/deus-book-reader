@@ -14,6 +14,7 @@
   <header class="top">
     <h1 class="mark"><span class="deus">DEUS</span><span class="sub">Book Reader</span></h1>
     <nav class="tools">
+      <button id="lib-free" class="quiet"></button>
       <button id="lib-set" class="quiet"></button>
       <button id="lib-swap" class="quiet"></button>
       <button id="lib-view" class="quiet"></button>
@@ -30,6 +31,7 @@
   <header id="bar-top" class="bar">
     <button id="r-back" class="quiet"></button>
     <p id="r-title"></p>
+    <button id="r-listen" class="quiet"></button>
     <button id="r-toc" class="quiet"></button>
     <button id="r-look" class="quiet"></button>
     <button id="r-swap" class="quiet"></button>
@@ -39,6 +41,10 @@
     <input id="r-slider" type="range" min="0" max="1000" value="0" aria-label="Place in the book">
   </footer>
   <button id="r-return" hidden></button>
+  <div id="player" role="toolbar" aria-label="Listening">
+    <button id="p-back" class="quiet"></button><button id="p-play"></button><button id="p-on" class="quiet"></button>
+    <button id="p-who" class="quiet"></button><button id="p-stop" class="quiet"></button>
+  </div>
   <aside id="sheet" hidden></aside>
 </div>
 
@@ -53,9 +59,20 @@
     </div>
   </div>
   <div class="panel">
-    <div class="tabs"><button id="s-book">This book</button><button id="s-pages">Pages</button><button id="s-close" class="quiet" aria-label="Close"></button></div>
+    <div class="tabs"><button id="s-book">This book</button><button id="s-pages">Pages</button><button id="s-listen">Listening</button><button id="s-close" class="quiet" aria-label="Close"></button></div>
     <div id="s-list" class="scroll"></div>
   </div>
+</section>
+
+<section id="free" hidden aria-label="Free library">
+  <header>
+    <button id="f-back" class="quiet" aria-label="Back to your books"></button>
+    <h2>Free library</h2>
+    <p>from Project Gutenberg</p>
+    <label><i id="f-find"></i><input id="f-words" type="text" placeholder="Title or author" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Find a title or an author"></label>
+  </header>
+  <nav id="f-shelves"></nav>
+  <div id="f-list" class="scroll"></div>
 </section>
 
 <div id="veil" hidden></div>

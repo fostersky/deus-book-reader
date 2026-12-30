@@ -28,9 +28,18 @@ export function contents(reader, pick) {
 }
 
 /** How pages look. Every change shows at once on the page behind. */
-export function look(ctx) {
-  const body = el('div.scroll'), draw = () => { const top = body.scrollTop; body.replaceChildren(...pageControls(ctx, draw)); body.scrollTop = top; };
+export const look = ctx => side('How pages look', draw => pageControls(ctx, draw));
+
+/** Controls beside the page. make(draw) gives them as a list of nodes; draw() has them made afresh. */
+export function side(title, make) {
+  const body = el('div.scroll'), draw = () => {
+    if (!body.isConnected && body.childNodes.length) return; // the sheet has been put away
+    const on = body.contains(document.activeElement) ? document.activeElement : null, name = n => n.getAttribute('aria-label') || n.textContent, was = on && name(on), top = body.scrollTop;
+    body.replaceChildren(...make(draw));
+    body.scrollTop = top;
+    if (was) { const n = [...body.querySelectorAll('button, input')].find(n => name(n) === was); if (n) n.focus({ preventScroll: true }); }
+  };
   draw();
-  show('right', 'How pages look', body);
+  show('right', title, body);
   if (document.body.classList.contains('pad')) { const n = $('.on', body); if (n) n.focus({ preventScroll: true }); }
 }

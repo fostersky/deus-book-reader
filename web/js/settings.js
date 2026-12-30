@@ -15,6 +15,8 @@ export const PAGE = {
 const defaults = {
   ...PAGE,
   lower: true, // while on the top screen, show the book's details on the bottom one
+  voice: 'heart', pace: 1, glow: 'both', // who reads aloud to begin with, how fast, and what lights up meanwhile
+  dark: false, // whether to go on reading with the screen off
 };
 
 const whole = (base, over) => {

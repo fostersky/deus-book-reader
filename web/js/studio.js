@@ -36,6 +36,7 @@ export class Studio {
     $('#s-close').onclick = () => this.close();
     $('#s-book').onclick = () => this.show(this.id, 'book');
     $('#s-pages').onclick = () => this.show(this.id, 'pages');
+    $('#s-listen').onclick = () => this.show(this.id, 'listen');
     this.bindPhoto();
     new ResizeObserver(() => { if (this.shown) { this.drawCover(); if (this.tab === 'pages') this.redrawPage(); } }).observe(this.stand);
   }
@@ -54,6 +55,7 @@ export class Studio {
   close() {
     if (!this.shown) return false;
     this.keep();
+    this.listening.hushSample();
     this.turn++;
     this.dropSample();
     this.moving = this.ready = false;
@@ -76,28 +78,30 @@ export class Studio {
     this.id = id; this.tab = tab; this.moving = this.ready = false;
     const rec = this.rec;
     if (!rec) return void this.close();
-    for (const [n, t] of [['#s-book', 'book'], ['#s-pages', 'pages']]) { $(n).classList.toggle('on', t === tab); $(n).setAttribute('aria-pressed', String(t === tab)); }
+    for (const [n, t] of [['#s-book', 'book'], ['#s-pages', 'pages'], ['#s-listen', 'listen']]) { $(n).classList.toggle('on', t === tab); $(n).setAttribute('aria-pressed', String(t === tab)); }
     this.root.classList.toggle('few', this.lib.books.length < 2);
     this.say();
-    this.tome.hidden = tab !== 'book'; this.leaf.hidden = tab !== 'pages';
+    this.tome.hidden = tab === 'pages'; this.leaf.hidden = tab !== 'pages';
     this.list.scrollTop = 0;
     if (this.sample && this.sample.id !== id) this.dropSample();
-    if (tab === 'book') {
+    this.listening.hushSample();
+    if (tab !== 'pages') {
       this.look = jacketOf(rec);
       const pics = await this.picturesOf(rec);
       if (turn !== this.turn) return;
       this.pics = pics; this.ready = true;
       this.drawCover();
-      this.fill(this.bookControls());
+      if (tab === 'book') this.fill(this.bookControls());
+      else { const again = () => { if (turn === this.turn) this.fill(this.listening.controls({ rec: this.rec }, again)); }; again(); }
     } else await this.openSample(turn);
-    if (turn === this.turn && document.body.classList.contains('pad') && !this.root.contains(document.activeElement)) $(tab === 'book' ? '#s-book' : '#s-pages').focus();
+    if (turn === this.turn && document.body.classList.contains('pad') && !this.root.contains(document.activeElement)) $(`#s-${tab}`).focus();
   }
 
   /** The line under the picture. */
   say(note) {
     const { rec } = this, m = rec.meta;
     $('#s-title').textContent = m.title;
-    $('#s-note').textContent = note !== undefined ? note : this.tab === 'pages' ? 'Its pages on this screen' : this.look && this.look.kind === 'photo' && this.pics.photo ? (this.moving ? 'Move it with the D-pad, then press A' : 'Drag to move the photo, pinch to enlarge it') : m.author || '';
+    $('#s-note').textContent = note !== undefined ? note : this.tab === 'pages' ? 'Its pages on this screen' : this.tab === 'book' && this.look && this.look.kind === 'photo' && this.pics.photo ? (this.moving ? 'Move it with the D-pad, then press A' : 'Drag to move the photo, pinch to enlarge it') : m.author || '';
   }
 
   /** Swaps in new controls without losing the place, or the button that was in focus. */
@@ -125,7 +129,7 @@ export class Studio {
     if (!w || !h) return;
     if (this.cover.width !== w || this.cover.height !== h) { this.cover.width = w; this.cover.height = h; }
     drawJacket(this.cover.getContext('2d', { alpha: false }), w, h, look, pics, rec.meta.title, rec.meta.author || '');
-    const loose = look.kind === 'photo' && !!pics.photo;
+    const loose = look.kind === 'photo' && !!pics.photo && this.tab === 'book';
     this.tome.classList.toggle('loose', loose);
     this.tome.tabIndex = loose ? 0 : -1;
     this.say();
@@ -377,7 +381,7 @@ export class Studio {
     }
     if (name === 'back') return void this.close();
     if (name === 'l1' || name === 'r1') { if (!repeat) this.along(name === 'l1' ? -1 : 1); return; }
-    if (name === 'x' || name === 'y') { if (!repeat) this.show(this.id, this.tab === 'book' ? 'pages' : 'book'); return; }
+    if (name === 'x' || name === 'y') { if (!repeat) { const tabs = ['book', 'pages', 'listen']; this.show(this.id, tabs[(tabs.indexOf(this.tab) + (name === 'y' ? 1 : 2)) % 3]); } return; }
     if ((name === 'left' || name === 'right') && nudge(name === 'left' ? -1 : 1, repeat)) return;
     if (name === 'ok') {
       if (document.activeElement === this.tome) { this.moving = true; this.tome.classList.add('held'); this.say(); return; }

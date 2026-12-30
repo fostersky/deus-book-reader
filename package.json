@@ -1,9 +1,9 @@
 {
   "name": "deus-book-reader",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
-  "description": "Offline EPUB and PDF reader for the AYN Thor",
+  "description": "EPUB and PDF reader for the AYN Thor that can read aloud",
   "scripts": {
     "vendor": "node dev/vendor.mjs"
   },

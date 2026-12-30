@@ -1,5 +1,6 @@
 // The page on the bottom screen. It only shows what the app on the top screen tells it to.
 import { $, el, clamp } from './util.js';
+import { icon } from './icons.js';
 
 const N = window.DeusLower || null;
 const tab = !N && 'BroadcastChannel' in window ? new BroadcastChannel('deus') : null;
@@ -20,6 +21,7 @@ function showBook(s) {
   put($('#title'), s.title);
   put($('#author'), s.author);
   book.classList.toggle('waiting', !s.facts);
+  showListen(s.listen);
   for (const k of ['page', 'time', 'chapter']) {
     const f = s.facts && s.facts[k], n = $(`#${k}`);
     if (!s.facts) continue; // still opening: leave what is there, faded out
@@ -30,6 +32,18 @@ function showBook(s) {
     if (k === 'page') { $('.thread i', n).style.width = `${clamp(f.part, 0, 1) * 100}%`; fit($('.big', n)); }
     if (k === 'time') fit($('.big', n));
   }
+}
+
+/** The buttons for listening: one to begin with, and then those of a player. */
+let playing = '';
+function showListen(l) {
+  const key = JSON.stringify(l || null);
+  if (key === playing) return;
+  playing = key;
+  const go = what => () => tell({ act: 'listen', do: what }), b = (cls, pic, name, what, text) => el(`button${cls}`, { 'aria-label': name, onclick: go(what) }, el('i', { html: icon[pic] }), text || '');
+  $('#listen').replaceChildren(...(!l ? [] : l.state === 'off' ? [b('.quiet', 'listen', 'Listen', 'toggle', 'Listen')]
+    : [b('.quiet', l.own ? 'back15' : 'sentenceBack', l.own ? 'Back 15 seconds' : 'Back a sentence', 'back'), b(l.state === 'loading' ? '.go.waiting' : '.go', l.state === 'paused' ? 'play' : 'pause', l.state === 'paused' ? 'Go on listening' : 'Pause', 'toggle'),
+      b('.quiet', l.own ? 'on30' : 'sentenceOn', l.own ? 'On 30 seconds' : 'On a sentence', 'on'), el('span', {}, el('b', {}, l.name), l.rate), b('.quiet', 'close', 'Stop listening', 'stop')]));
 }
 
 /** Long page numbers get a little smaller rather than run off the edge. */

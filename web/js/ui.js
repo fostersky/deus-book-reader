@@ -1,25 +1,9 @@
 import { $, $$, el } from './util.js';
 import { native } from './native.js';
+import { icon } from './icons.js';
 
-const S = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-export const icon = {
-  back: S('<path d="M14.5 5 7.5 12l7 7"/>'),
-  close: S('<path d="M6 6l12 12M18 6 6 18"/>'),
-  add: S('<path d="M12 5v14M5 12h14"/>'),
-  toc: S('<path d="M8.5 6H20M8.5 12H20M8.5 18H20M4 6h.01M4 12h.01M4 18h.01"/>'),
-  look: S('<path d="M3 18.5 8 6l5 12.5M4.7 14.3h6.6M21 18.5v-7M21 15a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/>'),
-  down: S('<rect x="3.5" y="3.5" width="17" height="8" rx="1"/><path d="M7 15.5h10M12 15v5.5M9.5 18.2l2.5 2.5 2.5-2.5"/>'),
-  up: S('<rect x="6" y="13" width="12" height="7.5" rx="1"/><path d="M12 10V3.5M9.5 5.8 12 3.3l2.5 2.5"/>'),
-  grid: S('<rect x="4" y="4" width="6" height="7" rx=".6"/><rect x="14" y="4" width="6" height="7" rx=".6"/><rect x="4" y="14" width="6" height="6" rx=".6"/><rect x="14" y="14" width="6" height="6" rx=".6"/>'),
-  shelf: S('<rect x="8.5" y="4" width="7" height="13" rx=".8"/><path d="M5 6.5v8.5M19 6.5v8.5M4 20.5h16"/>'),
-  more: S('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
-  tick: S('<path d="M5 12.5 10 17.5 19.5 7"/>'),
-  tune: S('<path d="M4 7.5h9M17.5 7.5H20M4 16.5h2.5M11 16.5h9"/><circle cx="15.2" cy="7.5" r="2.2"/><circle cx="8.8" cy="16.5" r="2.2"/>'),
-  pen: S('<path d="M4.5 19.5 5.6 15 16.3 4.3a1.6 1.6 0 0 1 2.3 0l1.1 1.1a1.6 1.6 0 0 1 0 2.3L9 18.4z"/>'),
-  photo: S('<rect x="3.5" y="5" width="17" height="14" rx="1.2"/><circle cx="9" cy="10" r="1.7"/><path d="m4 17 5-4 3.5 2.8L16 12l4.2 4"/>'),
-  prev: S('<path d="M14.5 5 7.5 12l7 7"/>'),
-  next: S('<path d="m9.5 5 7 7-7 7"/>'),
-};
+export { icon };
+
 
 export function label(b, ic, text) { b.innerHTML = icon[ic]; b.append(el('span', {}, text)); b.setAttribute('aria-label', text); }
 

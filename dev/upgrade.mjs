@@ -3,7 +3,7 @@ import path from 'node:path'; import fs from 'node:fs';
 import { spawn, execSync } from 'node:child_process';
 import { start } from './kit.mjs';
 const [,, older, name = 'before'] = process.argv, root = path.resolve(import.meta.dirname, '..'), data = '/tmp/dev-up', port = 8206; execSync(`rm -rf ${data}; mkdir -p ${data}`);
-const serve = async home => { const c = spawn('java', ['-cp', `${root}/out/dev`, 'DevServer', 'web', data, String(port)], { cwd: home, stdio: 'ignore' }); // the guide comes from that version's own folder
+const serve = async home => { const c = spawn('java', ['-cp', `${root}/out/dev:${root}/out/engine/classes`, `-Donnxruntime.native.path=${root}/out/engine-linux/lib`, 'DevServer', 'web', data, String(port)], { cwd: home, stdio: 'ignore' }); // the guide comes from that version's own folder
   for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${port}/app/index.html`); break; } catch { await new Promise(r => setTimeout(r, 150)); } } return c; };
 const shelf = p => p.evaluate(() => ({ books: app.lib.books.map(b => `${b.id.slice(0, 6)} ${b.meta.title}${b.state.page ? ` p${b.state.page}/${b.state.total}` : ''}${b.state.time ? ` ${b.state.time}s` : ''}`), light: app.lib.current.meta.title }));
 const here = p => p.evaluate(() => { const r = app.reader, n = x => x && x.k === 'page' ? r.book.pageNumber(x) : 0; return { pages: `${n(r.cur.left)}-${n(r.cur.right)} of ${r.book.total}`, chapter: r.book.label(r.cur), offset: r.anchor.o, paper: r.book.tone.key, layout: r.book.key }; });
