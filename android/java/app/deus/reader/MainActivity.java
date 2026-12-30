@@ -114,6 +114,7 @@ public final class MainActivity extends Activity {
     private LowerScreen lower;       // the page on the bottom screen, while Deus is on the top one
     private String lowerSays = "";   // what the app wants shown there; empty to leave that screen alone
     private int lowerFailed;
+    private boolean lowerTold;
     private long lowerSince;
     private boolean inFront;
     private boolean moving;
@@ -1152,6 +1153,13 @@ public final class MainActivity extends Activity {
 
     /** Shows, refreshes or puts away the page on the bottom screen, as things stand now. */
     private void syncLower() {
+        lowerNow();
+        if (lowerTold == (lower != null)) return;
+        lowerTold = lower != null; // the buttons for listening are on that screen while it is there, and otherwise on this one
+        tell("{\"type\":\"lowered\",\"on\":" + lowerTold + "}");
+    }
+
+    private void lowerNow() {
         Display on = inFront && !lowerSays.isEmpty() ? lowerDisplay() : null;
         if (lower != null && (on == null || lower.getDisplay().getDisplayId() != on.getDisplayId())) {
             LowerScreen old = lower;

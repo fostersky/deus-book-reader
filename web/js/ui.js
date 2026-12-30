@@ -40,7 +40,8 @@ export function ask({ title, text: words, actions, stack, input }) {
     };
     shut = end;
     const text = input && input !== true;
-    const field = input ? el('input', { type: text ? 'text' : 'password', value: text ? input.value || '' : '', 'aria-label': text ? input.label : null, maxLength: 300, autocomplete: 'off', spellcheck: false, enterkeyhint: 'done', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); end(field.value); } } }) : null; // or the same key press would go on to the button that gets the focus back
+    const long = text && input.long;
+    const field = long ? el('textarea', { value: input.value || '', 'aria-label': input.label, maxLength: 5000, rows: 4, spellcheck: false }) : input ? el('input', { type: text ? 'text' : 'password', value: text ? input.value || '' : '', 'aria-label': text ? input.label : null, maxLength: 300, autocomplete: 'off', spellcheck: false, enterkeyhint: 'done', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); end(field.value); } } }) : null; // or the same key press would go on to the button that gets the focus back
     d.replaceChildren(el('h2', {}, title), ...[].concat(words || []).map(t => el('p', {}, t)), field || '',
       el(`div.acts${stack ? '.stack' : ''}`, {}, actions.map(a => el(`button.${a.kind || 'line'}${a.on ? '.on' : ''}`, { 'aria-pressed': a.on === undefined ? null : String(a.on), onclick: () => end(a.value === undefined && field ? field.value : a.value) }, a.on ? el('i', { html: icon.tick }) : '', a.label))));
     d.classList.toggle('high', !!field); // leaves room for the on-screen keyboard
@@ -58,7 +59,7 @@ const usable = n => !n.disabled && n.offsetParent !== null && getComputedStyle(n
 
 /** Moves the focus to the nearest control that way, within the frontmost layer. */
 export function step(layer, dir) {
-  const all = $$('button, input, [tabindex="0"]', layer).filter(usable);
+  const all = $$('button, input, textarea, [tabindex="0"]', layer).filter(usable);
   if (!all.length) return false;
   const cur = document.activeElement;
   if (!layer.contains(cur) || !all.includes(cur)) { all[0].focus(); return true; }

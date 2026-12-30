@@ -10,15 +10,16 @@ import { Below, whereabouts } from './below.js';
 import { Studio } from './studio.js';
 import { Listening } from './listen.js';
 import { Free } from './free.js';
+import { Notes, Album } from './notes.js';
 import { spent } from './clock.js';
 
-const OLD_GUIDES = ['21962e0f88cdf00e', '9be871195e435050', '76a6150e7ca866a4']; // "Start Here" as it came with versions 1.0, 1.1 and 1.2
+const OLD_GUIDES = ['21962e0f88cdf00e', '9be871195e435050', '76a6150e7ca866a4', '287d61a456f91655']; // "Start Here" as it came with versions 1.0 to 1.3
 const body = document.body, view = $('#reader');
 const lib = new Library($('#library'), open, b => studio.open(b.id, 'book'));
 const reader = new Reader(view, {
   onChange: refresh,
   onTap: where => {
-    if (where === 'any') { if (panels.hide()) return true; if (menuUp()) { menu(false); return true; } return false; }
+    if (where === 'any') { if (notes.cancel()) return true; if (panels.hide()) return true; if (menuUp()) { menu(false); return true; } return false; }
     menu(!menuUp());
     return true;
   },
@@ -30,13 +31,13 @@ const reader = new Reader(view, {
     if (p === null) leave(); else again(p);
   },
   onJump: offerReturn,
-  onMoved: (to, by) => listening.teller.moved(by),
-  // a finger held on a word: read from there
-  onHold: hit => {
-    if (menuUp()) return false;
-    reader.book.wordUnder(hit.ref, hit.side, hit.x, hit.y).then(at => { if (at && reader.isOpen) listening.start(at); }, () => {});
-    return true;
-  },
+  onMoved: (to, by) => { notes.cancel(); listening.teller.moved(by); },
+  // a finger held on a word chooses it, and more words as it moves on
+  onHold: hit => { if (menuUp()) return false; notes.hold(hit).catch(() => {}); return true; },
+  onDrag: p => notes.drag(p),
+  onLift: () => notes.lift(),
+  onMark: hit => notes.tapped(hit),
+  ink: (book, ref, side) => notes.ink(book, ref, side),
   onLink: async url => {
     if (await ask({ title: 'Open this link in your browser?', text: url, actions: [{ label: 'Stay here', value: false }, { label: 'Open link', kind: 'solid', value: true }] })) native.openUrl(url);
   },
@@ -45,6 +46,8 @@ const reader = new Reader(view, {
 const studio = new Studio(lib, () => { reader.measureScreen(); return reader; });
 label($('#lib-set'), 'tune', 'Settings');
 label($('#lib-free'), 'free', 'Free library');
+label($('#lib-notes'), 'marker', 'Annotations');
+$('#lib-notes').onclick = () => album.open();
 $('#lib-set').onclick = () => studio.open();
 $('#lib-free').onclick = () => free.open();
 const free = new Free(lib, {
@@ -55,6 +58,13 @@ native.on('free', ev => free.news(ev));
 
 const listening = studio.listening = new Listening(reader, view, { onState: () => below.update() });
 const below = new Below(lib, reader, listening);
+const notes = new Notes(reader, {
+  pause: () => { const on = listening.state === 'on' || listening.state === 'loading'; if (on) listening.source.pause(); return on; },
+  resume: () => { if (listening.state === 'paused') listening.source.toggle(); },
+  listen: at => listening.start(at),
+  changed: () => {},
+});
+const album = new Album(lib, async (rec, n) => { lib.load(rec.id); const b = lib.get(rec.id); await open(b, { quick: true }); if (reader.rec === b && reader.isOpen) reader.goTo(reader.book.placeOfStrip(n.u, n.a)); });
 listening.draw(); // nothing is being read yet, whatever Android remembers
 lib.onchange = () => below.update();
 
@@ -85,6 +95,7 @@ async function open(rec, opts) {
 
 function leave() {
   dismiss();
+  notes.cancel();
   panels.hide();
   menu(false);
   const id = reader.rec && reader.rec.id;
@@ -111,6 +122,8 @@ label($('#r-back'), 'back', 'Library');
 label($('#r-toc'), 'toc', 'Contents');
 label($('#r-listen'), 'listen', 'Listen');
 label($('#r-look'), 'look', 'Pages');
+label($('#r-notes'), 'marker', 'Annotations');
+$('#r-notes').onclick = () => notes.sheet(n => { menu(false); reader.goTo(reader.book.placeOfStrip(n.u, n.a)); });
 $('#r-back').onclick = leave;
 $('#r-toc').onclick = () => panels.contents(reader, p => { menu(false); reader.goTo(p); });
 $('#r-look').onclick = () => panels.look(onPage());
@@ -149,7 +162,7 @@ let laid;
 function refresh() {
   const b = reader.book;
   if (!b || !reader.cur) return;
-  if (laid !== reader.lay) { laid = reader.lay; listening.teller.relaid(); }
+  if (laid !== reader.lay) { laid = reader.lay; notes.cancel(); listening.teller.relaid(); }
   below.update();
   if (!menuUp()) return;
   $('#r-title').textContent = b.title;
@@ -193,18 +206,19 @@ async function bottomScreen() {
 
 // Fingers on the bottom screen.
 native.on('lower', ev => {
-  if (ev.act === 'open') { const b = lib.get(ev.id); if (b && !isReading()) { dismiss(); studio.close(); free.close(); lib.load(b.id); open(lib.get(b.id)); } }
-  if (ev.act === 'listen' && isReading()) { if (ev.do === 'toggle') listening.toggle(); else if (ev.do === 'stop') listening.stop(); else listening.skip(ev.do === 'back' ? -1 : 1); }
+  if (ev.act === 'open') { const b = lib.get(ev.id); if (b && !isReading()) { dismiss(); studio.close(); free.close(); album.close(); lib.load(b.id); open(lib.get(b.id)); } }
+  if (ev.act === 'listen' && isReading()) { if (ev.do === 'toggle') listening.toggle(); else if (ev.do === 'stop') listening.stop(); else if (ev.do === 'who') listening.sheet(); else if (ev.do === 'slower' || ev.do === 'faster') listening.pace(settings.pace + (ev.do === 'faster' ? 0.1 : -0.1)); else listening.skip(ev.do === 'back' ? -1 : 1); }
   if (ev.act === 'hide') {
     change({ lower: false });
     below.update();
     toast(isReading() ? 'Bottom screen hidden. To bring it back, open the menu and choose Bottom screen.' : 'Bottom screen hidden. To bring it back, choose Bottom screen.', { ms: 5000 });
   }
 });
+native.on('lowered', ev => { below.up = ev.on; below.live(); });
 native.on('media', ev => listening.media(ev.act));
 native.on('audio', ev => listening.audio(ev, id => reader.rec && reader.rec.id === id ? reader.rec : lib.get(id)));
 // Opened from its icon on the bottom screen: just the books.
-native.on('home', () => { dismiss(); studio.close(); free.close(); if (isReading()) leave(); });
+native.on('home', () => { dismiss(); studio.close(); free.close(); album.close(); if (isReading()) leave(); });
 native.on('photo', ev => { if (ev.ok && isReading()) leave(); studio.photo(ev); });
 native.on('nolower', () => toast('Android didn\u2019t let Deus use the bottom screen', { ms: 5000 }));
 native.on('noscreen', () => ask({ title: 'Android didn\u2019t move the app', text: 'Hold the Deus icon on your home screen, tap Screen Launch and choose the screen you want.', actions: [{ label: 'OK', kind: 'solid', value: true }] }));
@@ -228,12 +242,15 @@ native.on('key', ({ name, repeat }) => {
   if (layer) {
     if (name === 'back') return asking() ? dismiss() : panels.hide();
     if (name === 'ok') return press();
+    if (document.activeElement && document.activeElement.type === 'textarea') return;
     if ((name === 'left' || name === 'right') && nudge(name === 'left' ? -1 : 1, repeat)) return;
     if (/^(up|down|left|right)$/.test(name)) step(layer, name);
     return;
   }
   if (studio.shown) return studio.key(name, repeat);
   if (free.shown) return free.key(name, repeat);
+  if (album.shown) return album.key(name);
+  if (notes.busy) return notes.key(name);
   if (isReading()) { if (reader.isOpen) reader.wake(); return readerKey(name, repeat); }
   libraryKey(name, repeat);
 });
@@ -297,7 +314,7 @@ native.on('back', () => {
   if (asking()) { dismiss(); return true; }
   if (panels.hide()) return true;
   if (studio.shown) { studio.key('back'); return true; }
-  if (free.close()) return true;
+  if (free.close() || album.close() || notes.cancel()) return true;
   if (isReading()) { if (menuUp()) menu(false); else if (listening.busy) listening.stop(); else if (reader.view.z > 1) reader.farther(); else leave(); return true; }
   if ($('#library').classList.contains('all')) { lib.showAll(false); return true; }
   return false;
@@ -307,7 +324,7 @@ addEventListener('pointerdown', () => body.classList.remove('pad'), true);
 
 // A keyboard works too.
 addEventListener('keydown', e => {
-  if (/^(password|text)$/.test(e.target.type)) { if (e.key === 'Escape') e.target.blur(); return; }
+  if (/^(password|text|textarea)$/.test(e.target.type)) { if (e.key === 'Escape') e.target.blur(); return; }
   const k = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', ' ': isReading() && !menuUp() ? 'right' : 'ok', Escape: 'back', Backspace: 'back', PageDown: 'r1', PageUp: 'l1', m: 'menu', c: 'x', t: 'y', p: 'play' }[e.key];
   if (!k) return;
   e.preventDefault();
@@ -338,6 +355,7 @@ async function arrive(b) {
     dismiss();
     studio.close();
     free.close();
+    album.close();
     lib.load(first);
     return open(lib.get(first));
   }
@@ -357,11 +375,11 @@ addEventListener('pagehide', () => reader.saveNow());
   // The very first time, leave one short book that explains the rest. After an update, a copy that is still
   // on the shelf makes way for the new edition.
   const seeded = safeJSON(native.loadShared('seeded'), null);
-  if (!seeded || seeded.v < 4) {
+  if (!seeded || seeded.v < 5) {
     const kept = seeded ? native.list().filter(b => OLD_GUIDES.includes(b.id)) : [];
     for (const b of kept) native.remove(b.id);
     if (kept.length || !seeded) native.addBundled('guide.epub');
-    native.saveShared('seeded', { v: 4 });
+    native.saveShared('seeded', { v: 5 });
   }
   const left = lib.unprepared();
   if (left.length) { await lib.take(left); hush(); }
@@ -374,4 +392,4 @@ addEventListener('pagehide', () => reader.saveNow());
   native.ready();
 })();
 
-window.app = { free, studio, listening, lib, reader, settings, below, open, leave, menu, panels, el, safeJSON };
+window.app = { notes, album, free, studio, listening, lib, reader, settings, below, open, leave, menu, panels, el, safeJSON };

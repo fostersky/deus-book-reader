@@ -1,6 +1,6 @@
 /* The bottom screen: the open book under the lamp, and where you are in it. */
 body { transition: transform 2s; }
-#book { position: fixed; inset: 0; display: grid; grid-template-columns: 15.2rem minmax(0, 1fr); grid-template-rows: 16.2rem minmax(7rem, auto); align-content: center; column-gap: 2.3rem; row-gap: 1.2rem; padding: 0 1.9rem 3rem 2rem; animation: up .4s; }
+#book { position: fixed; inset: 0; display: grid; grid-template-columns: 15.2rem minmax(0, 1fr); grid-template-rows: 16.2rem minmax(7rem, auto); align-content: center; column-gap: 2.3rem; row-gap: 1.2rem; padding: 0 1.9rem 3.6rem 2rem; animation: up .4s; }
 #book .beam { left: 9.6rem; top: -10%; width: 23rem; height: 96%; }
 
 .tome { grid-area: 1 / 1; align-self: end; justify-self: center; --wide: 13.4rem; --tall: 16.2rem; }
@@ -31,9 +31,15 @@ body { transition: transform 2s; }
 #listen { position: fixed; left: 0; right: 0; bottom: .75rem; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.9rem; }
 #listen button i { display: inline-flex; }
 #listen button svg { width: 1.5rem; height: 1.5rem; }
+#listen .near svg { width: 1.15rem; height: 1.15rem; }
 #listen > .quiet { color: var(--ash); }
-#listen span { display: flex; align-items: baseline; gap: .6rem; margin-left: .5rem; color: var(--ash); min-width: 0; font-variant-numeric: tabular-nums; }
-#listen span b { font-weight: 500; color: var(--vellum); max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+#listen.player button { flex: none; }
+#listen.player { width: max-content; max-width: 98vw; margin: 0 auto; gap: .1rem; padding: .35rem .5rem; border-radius: .3rem; background: var(--umber); box-shadow: 0 0 0 1px #5a4a37; }
+#listen.player button:not(.go) { padding: 0 .6rem; }
+#listen.player .near { padding: 0 .45rem !important; }
+#listen span { color: var(--ash); font-variant-numeric: tabular-nums; min-width: 2.6rem; text-align: center; white-space: nowrap; }
+#listen .who { min-width: 0; margin-left: .3rem; }
+#listen .who b { font-weight: 500; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 .waiting #listen { visibility: hidden; }
 
 #hide { position: fixed; top: .5rem; right: .5rem; z-index: 5; color: var(--ash); padding: 0 .75rem; }

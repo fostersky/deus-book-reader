@@ -35,7 +35,7 @@ export class Library {
   }
 
   load(focusId) {
-    const read = r => ({ ...r, info: safeJSON(r.info, { name: '', size: 0, added: 0 }), meta: safeJSON(r.meta, null), state: safeJSON(r.state, {}) || {} });
+    const read = r => ({ ...r, info: safeJSON(r.info, { name: '', size: 0, added: 0 }), meta: safeJSON(r.meta, null), state: safeJSON(r.state, {}) || {}, notes: safeJSON(r.notes, []) || [] });
     const when = b => Math.max(b.state.read || 0, b.info.added || 0);
     const keep = focusId || (this.books[this.at] && this.books[this.at].id);
     this.books = native.list().map(read).filter(b => b.meta).sort((a, b) => when(b) - when(a));

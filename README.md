@@ -11,10 +11,13 @@ An EPUB and PDF reader for the AYN Thor. Two facing pages, a real page turn, eit
 - Sets the pages the way you like them, down to how many words are on each one, for every book or for one.
 - Reads a book aloud with an AI voice that runs on the device itself, lights up each word as it is said, and turns
   the pages. Or plays an audiobook of your own beside the book.
+- Highlights in four colors, notes, and one list of everything you marked in all your books.
 - Has a free library inside: more than 77,000 books from Project Gutenberg, with an Add button on each.
 - Goes online for that library only. Everything else works without internet, and nothing asks for a permission.
 
 ![A page being read aloud with one word lit up, and the choice of voices](docs/listening.jpg)
+
+![Words chosen with a finger, and the list of annotations from every book](docs/annotations.jpg)
 
 ![The free library: shelves of books, each with an Add button](docs/free-library.jpg)
 
@@ -59,6 +62,8 @@ How it fits together:
 - `web/js/teller.js` plays that speech, lights up the words and turns the pages. `tape.js` plays an audiobook instead, and
   `listen.js` is the player and everything that can be set about it. Books that aren't in English are read by
   Android's own voice (`Speaker.java`).
+- `web/js/notes.js` is highlighting and notes: choosing words with a finger, the ink that is painted onto the pages, and
+  the lists. They are kept in `notes.json` beside each book, by their place in the text, so they move with it.
 - `Reading.java` keeps the voice going with the screen off, for those who choose that. Otherwise it pauses.
 - `web/js/clock.js` counts reading time. The total is saved with the book's place, in its `state.json`.
 
@@ -113,7 +118,7 @@ tabs talk to each other as the two screens do. `dev/two.mjs` sets this up for th
 
 Checked this way, at both Thor screen sizes and in Chromium 110 as well as a current one: opening, turning, jumping,
 adding, removing, settings, covers, passwords, links, damaged files, the reading clock, both screens together, the player,
-audiobooks, the free library, updating from every earlier version, and random impatient button-mashing.
+audiobooks, the free library, highlights and notes, updating from every earlier version, and random impatient button-mashing.
 
 The voice was checked by letting a speech recognizer write down nine minutes of it, in all twelve voices: 0.7% of the words
 came out differently, all of them names or other spellings of the same word. Nine words out of ten lit up between 0.08
@@ -132,6 +137,8 @@ second of speech.
 
 ## Versions
 
+- **1.4** Highlights and notes, for EPUB and PDF, with a list of all of them on the main page. While a book is read aloud,
+  the player stays on the bottom screen and leaves the page alone.
 - **1.3** Listening: an AI voice reads any book in English aloud, with twelve voices to choose from, and lights up each word
   as it is said; other languages are read by Android's own voice; or add an audiobook of your own. A free library with
   more than 77,000 books from Project Gutenberg. The app grew from 4 MB to 108 MB, nearly all of it the voice.

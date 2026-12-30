@@ -17,9 +17,13 @@ export function whereabouts(reader) {
 
 /** Decides what the bottom screen shows while Deus is on the top one: the open book, or else just the shelf. */
 export class Below {
-  constructor(lib, reader, listening) { this.lib = lib; this.reader = reader; this.listening = listening; this.open = false; this.possible = false; }
+  constructor(lib, reader, listening) { this.lib = lib; this.reader = reader; this.listening = listening; this.open = false; this.possible = false; this.up = false; }
+
+  /** While the bottom screen shows the book, the buttons for listening are there and leave the page alone. */
+  live() { this.reader.el.classList.toggle('lowered', !!(settings.lower && this.possible && this.open && (this.up || !native.real))); }
 
   update() {
+    this.live();
     clearTimeout(this.soon);
     this.soon = setTimeout(() => {
       const say = settings.lower && this.possible ? JSON.stringify(this.open && this.reader.rec ? this.book() : this.shelf()) : '';

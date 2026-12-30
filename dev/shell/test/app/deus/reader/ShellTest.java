@@ -243,6 +243,9 @@ public class ShellTest {
             is("any other address stays shut", MainActivity.answer(new Asked("https://example.com/x", true)).getStatusCode(), 404);
         }
 
+        System.out.println("Annotations");
+        is("are kept with the book", bridge().save(ID, "notes", "[1]") + " " + bridge().list().contains("\"notes\":\"[1]\""), "true true"); is("and nothing else is", bridge().save(ID, "other", "x"), false);
+
         System.out.println("Buttons");
         main().ran.clear();
         a.dispatchKeyEvent(down(106)); is("left stick pressed", last(main()), "window.deus&&deus.key('l3',0)"); a.dispatchKeyEvent(down(85)); is("play and pause on headphones", last(main()), "window.deus&&deus.key('play',0)");

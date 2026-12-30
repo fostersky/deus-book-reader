@@ -15,6 +15,7 @@
     <h1 class="mark"><span class="deus">DEUS</span><span class="sub">Book Reader</span></h1>
     <nav class="tools">
       <button id="lib-free" class="quiet"></button>
+      <button id="lib-notes" class="quiet"></button>
       <button id="lib-set" class="quiet"></button>
       <button id="lib-swap" class="quiet"></button>
       <button id="lib-view" class="quiet"></button>
@@ -33,6 +34,7 @@
     <p id="r-title"></p>
     <button id="r-listen" class="quiet"></button>
     <button id="r-toc" class="quiet"></button>
+    <button id="r-notes" class="quiet"></button>
     <button id="r-look" class="quiet"></button>
     <button id="r-swap" class="quiet"></button>
   </header>
@@ -45,6 +47,8 @@
     <button id="p-back" class="quiet"></button><button id="p-play"></button><button id="p-on" class="quiet"></button>
     <button id="p-who" class="quiet"></button><button id="p-stop" class="quiet"></button>
   </div>
+  <i id="pick-0" class="end" hidden></i><i id="pick-1" class="end" hidden></i>
+  <div id="pick" role="toolbar" aria-label="The chosen words" hidden></div>
   <aside id="sheet" hidden></aside>
 </div>
 
@@ -73,6 +77,11 @@
   </header>
   <nav id="f-shelves"></nav>
   <div id="f-list" class="scroll"></div>
+</section>
+
+<section id="album" hidden aria-label="Annotations">
+  <header><button id="a-back" class="quiet" aria-label="Back to your books"></button><h2>Annotations</h2><p id="a-count"></p></header>
+  <div id="a-list" class="scroll"></div>
 </section>
 
 <div id="veil" hidden></div>

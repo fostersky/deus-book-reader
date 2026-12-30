@@ -190,6 +190,7 @@ public final class Library {
                 sb.append(",\"info\":").append(quote(readText(new File(d, "info.json"))));
                 sb.append(",\"meta\":").append(quote(readText(new File(d, "meta.json"))));
                 sb.append(",\"state\":").append(quote(readText(new File(d, "state.json"))));
+                sb.append(",\"notes\":").append(quote(readText(new File(d, "notes.json"))));
                 sb.append(",\"cover\":").append(new File(d, "cover.jpg").lastModified()); // 0 when there is none
                 sb.append(",\"photo\":").append(new File(d, "photo.jpg").lastModified());
                 sb.append(",\"audio\":").append(audioList(d));
@@ -209,7 +210,7 @@ public final class Library {
     }
 
     public boolean saveNote(String id, String name, String text) {
-        if (!isId(id) || !(name.equals("meta") || name.equals("state"))) return false;
+        if (!isId(id) || !(name.equals("meta") || name.equals("state") || name.equals("notes"))) return false;
         File dir = new File(root, id);
         return dir.isDirectory() && writeQuietly(new File(dir, name + ".json"), text.getBytes(UTF8));
     }

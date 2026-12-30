@@ -165,7 +165,7 @@ export class Listening {
     out.push(opt('When the screen goes off', choice([[false, 'Pause'], [true, 'Keep reading']], settings.dark, v => { change({ dark: v }); this.draw(); })));
     if (!own) {
       out.push(opt('Light up', choice([['both', 'Word and sentence'], ['word', 'Word'], ['none', 'Nothing']], settings.glow, v => { change({ glow: v }); this.teller.glow = v; this.teller.relaid(); })));
-      out.push(el('div.opt', {}, el('p.note', {}, 'The voice is made on this device by an AI and needs no internet. Hold a finger on any word to have it read from there.')));
+      out.push(el('div.opt', {}, el('p.note', {}, 'The voice is made on this device by an AI and needs no internet. To have it read from a certain word, hold a finger on the word and choose Listen.')));
       if (!files.length) out.push(el('div.opt', {}, el('button.line.wide', { onclick: () => native.pickAudio(rec.id) }, 'Add your own audiobook')));
     }
     return out;

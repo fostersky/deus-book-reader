@@ -5,7 +5,7 @@ import { pageControls } from './pagelook.js';
 const sheet = $('#sheet');
 let onshut = null;
 
-function show(side, title, body, closed) {
+export function show(side, title, body, closed) {
   onshut = closed;
   sheet.className = side;
   sheet.parentElement.classList.toggle('looking', side === 'right'); // clears the bars away, so the whole page can be seen

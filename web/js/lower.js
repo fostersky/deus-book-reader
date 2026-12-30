@@ -41,9 +41,10 @@ function showListen(l) {
   if (key === playing) return;
   playing = key;
   const go = what => () => tell({ act: 'listen', do: what }), b = (cls, pic, name, what, text) => el(`button${cls}`, { 'aria-label': name, onclick: go(what) }, el('i', { html: icon[pic] }), text || '');
+  $('#listen').classList.toggle('player', !!l && l.state !== 'off');
   $('#listen').replaceChildren(...(!l ? [] : l.state === 'off' ? [b('.quiet', 'listen', 'Listen', 'toggle', 'Listen')]
     : [b('.quiet', l.own ? 'back15' : 'sentenceBack', l.own ? 'Back 15 seconds' : 'Back a sentence', 'back'), b(l.state === 'loading' ? '.go.waiting' : '.go', l.state === 'paused' ? 'play' : 'pause', l.state === 'paused' ? 'Go on listening' : 'Pause', 'toggle'),
-      b('.quiet', l.own ? 'on30' : 'sentenceOn', l.own ? 'On 30 seconds' : 'On a sentence', 'on'), el('span', {}, el('b', {}, l.name), l.rate), b('.quiet', 'close', 'Stop listening', 'stop')]));
+      b('.quiet', l.own ? 'on30' : 'sentenceOn', l.own ? 'On 30 seconds' : 'On a sentence', 'on'), el('button.who', { 'aria-label': 'Voice and speed', onclick: go('who') }, el('b', {}, l.name)), b('.quiet.near', 'minus', 'Slower', 'slower'), el('span', {}, l.rate), b('.quiet.near', 'add', 'Faster', 'faster'), b('.quiet', 'close', 'Stop listening', 'stop')]));
 }
 
 /** Long page numbers get a little smaller rather than run off the edge. */

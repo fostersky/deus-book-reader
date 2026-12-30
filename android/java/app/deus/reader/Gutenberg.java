@@ -22,7 +22,7 @@ import java.util.concurrent.Semaphore;
 public final class Gutenberg {
 
     public static final String SITE = "https://www.gutenberg.org";
-    private static final String AGENT = "DeusBookReader/1.3 (reading app; fetches one book at a time, when asked to)";
+    private static final String AGENT = "DeusBookReader/1.4 (reading app; fetches one book at a time, when asked to)";
     private static final int COVERS = 400; // kept on the device, so that they don't have to be fetched again
 
     private final File covers;

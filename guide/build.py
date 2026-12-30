@@ -12,10 +12,15 @@ sections = [
 <p class="first">Choose Free library on the shelf. It has more than 77,000 free books from Project Gutenberg, nearly all of them out of copyright. Go through its shelves, or type a title or an author, and press Add. The book comes over the internet and lands on your own shelf.</p>
 <p>Nothing else in Deus goes online. Your own books never leave this device.</p>'''),
  ('listen', 'Listening', '''
-<p class="first">Tap the middle of the page and choose Listen, or press the stick in. A voice reads to you from this page on. It lights up each word as it says it, and turns the pages. Hold a finger on a word to have it read from there.</p>
+<p class="first">Tap the middle of the page and choose Listen, or press the stick in. A voice reads to you from this page on. It lights up each word as it says it, and turns the pages. To start at a certain word, hold a finger on it and choose Listen.</p>
+<p>The buttons for it are on the bottom screen. If you keep that screen for something else, they show on the top one for a few seconds instead. Pause, and they stay.</p>
 <p>While it reads, A pauses it, and B stops it. Left and right go a sentence back or on. Up and down change the speed.</p>
 <p>Tap the voice’s name to choose another voice, or to add an audiobook of your own, in one sound file or many. With your own files the words don’t light up, because a file doesn’t say which word is being read.</p>
 <p>The voices are made on the device and speak English. For a book in another language Deus uses the voice from Android’s settings, if it has one.</p>'''),
+ ('notes', 'Highlights and notes', '''
+<p class="first">Hold a finger on a word, and drag to the last one you want. Pick a color to highlight the words, or choose Note to write something about them. The two dots move the ends.</p>
+<p>Tap a highlight to change its color, write or edit its note, or delete it. A dot at its end means that there is a note.</p>
+<p>Annotations in the menu lists what you marked in this book. Annotations on the shelf lists all your books that have any, with everything you marked. Tap one to go to its page.</p>'''),
  ('screens', 'Top screen, bottom screen', '''
 <p class="first">Read on the top screen, and the bottom one shows the book’s cover, with your page, your reading time and the chapter beside it, and buttons for listening. While no book is open it shows your shelf. Tap a book there and it opens on the top screen.</p>
 <p>To keep the bottom screen for something else, choose Bottom screen on the shelf or in the menu, and leave it free.</p>

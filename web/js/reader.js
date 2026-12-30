@@ -6,6 +6,7 @@ import { EpubBook } from './epubbook.js';
 import { PdfBook } from './pdfbook.js';
 import { lookOf, shapeOf } from './settings.js';
 import { Clock } from './clock.js';
+import { paintInk } from './notes.js';
 
 const ease = {
   turn: x => lerp(Math.pow(x, 1.32), 1 - Math.pow(1 - x, 3), x), // lifts straight away, lands softly
@@ -34,7 +35,7 @@ function speed(p) {
 export class Reader {
   constructor(el, hooks) {
     this.el = el;
-    this.hooks = hooks; // {onChange, onTap, onEnd, onJump, onLink, onHold, onMoved, askPassword}
+    this.hooks = hooks; // {onChange, onTap, onEnd, onJump, onLink, onHold, onDrag, onLift, onMark, onMoved, ink, askPassword}
     this.canvas = $('#stage', el);
     this.queue = new Queue();
     this.list = []; this.leaves = []; this.at = 0;
@@ -42,6 +43,7 @@ export class Reader {
     this.view = { x: 0, y: 0, z: 1 };
     this.pointers = new Map();
     this.marks = []; // words lit up: {ref, x, y, w, h, tint}, in page pixels from the left edge of the page's text
+    this.picked = []; // words chosen with a finger, in the same way
     this.clock = new Clock(() => { this.saveSoon(); this.hooks.onChange(); });
     this.bindTouch();
   }
@@ -123,7 +125,7 @@ export class Reader {
     clearTimeout(this.awake);
     this.queue.clear();
     this.gen++;
-    this.list = []; this.leaves = []; this.at = 0; this.marks = [];
+    this.list = []; this.leaves = []; this.at = 0; this.marks = []; this.picked = [];
     clearTimeout(this.holding);
     this.drag = this.hold = this.glide = this.slide = this.pinch = null;
     this.pointers.clear();
@@ -214,6 +216,29 @@ export class Reader {
   keyOf(sp) { return `${sp.left ? this.book.keyOf(sp.left) : '-'}|${sp.right ? this.book.keyOf(sp.right) : '-'}`; }
   texKey(ref, side, gen = this.gen) { return `${gen}:${ref.k === 'page' ? this.book.keyOf(ref) + (this.two ? 'lr'[side] : '') : ref.k}`; }
 
+  /** A page as it lies in the book, with what the reader has marked on it. */
+  async page(book, ref, side, zoom = 1) {
+    const ink = ref.k === 'page' ? await this.hooks.ink(book, ref, side).catch(() => []) : [], c = await book.draw(ref, side, zoom);
+    paintInk(c, ink, zoom, book.tone.dark);
+    return c;
+  }
+
+  /** Something was marked: the open pages are drawn afresh, and the others when they are needed. */
+  async reink() {
+    const { book, gen, cur } = this;
+    if (!book || !cur) return;
+    const open = [[cur.left, 0], [cur.right, 1]].filter(([r]) => r && r.k === 'page'), keep = new Set(this.list.flatMap(sp => [sp.left && this.texKey(sp.left, 0), sp.right && this.texKey(sp.right, 1)]));
+    this.queue.clear();
+    for (const k of [...this.stage.tex.keys()]) if (!keep.has(k)) this.stage.drop(k);
+    for (const [ref, side] of open) {
+      const c = await this.page(book, ref, side).catch(() => null);
+      if (gen !== this.gen || book !== this.book) return;
+      if (c) { this.stage.put(this.texKey(ref, side), c); this.kick(); }
+    }
+    if (this.view.z > 1) this.sharpen();
+    this.settleSoon();
+  }
+
   paint(ref, side, priority) {
     if (!ref) return null;
     const key = this.texKey(ref, side);
@@ -221,7 +246,7 @@ export class Reader {
     const { book, gen } = this;
     return this.queue.add(key, priority, async () => {
       if (gen !== this.gen || book !== this.book || this.stage.has(key)) return;
-      const c = await book.draw(ref, side).catch(e => { if (book === this.book) console.warn('page', key, e && e.message); return null; });
+      const c = await this.page(book, ref, side).catch(e => { if (book === this.book) console.warn('page', key, e && e.message); return null; });
       if (gen !== this.gen || book !== this.book || !c) return;
       this.stage.put(key, c);
       this.kick();
@@ -235,7 +260,7 @@ export class Reader {
     if (!this.book.boards || !sp.left || sp.left.k === 'inside' || !this.two) return;
     const { book, gen } = this, key = `${gen}:board/${this.texKey(sp.left, 0)}`;
     if (this.stage.has(key)) return;
-    const page = await book.draw(sp.left, 0).catch(() => null);
+    const page = await this.page(book, sp.left, 0).catch(() => null);
     if (!page || gen !== this.gen || book !== this.book) return;
     const c = document.createElement('canvas'), x = c.getContext('2d', { alpha: false });
     c.width = book.cw; c.height = book.ch;
@@ -522,7 +547,7 @@ export class Reader {
   /** The words lit up at the moment, where they lie on the open book: from the middle of the spine, y up. */
   lit() {
     const { geo: g, cur, book } = this, out = [];
-    for (const m of this.marks) {
+    for (const m of [...this.marks, ...this.picked]) {
       const key = book.keyOf(m.ref), side = cur.right && cur.right.k === 'page' && book.keyOf(cur.right) === key ? 1 : cur.left && cur.left.k === 'page' && book.keyOf(cur.left) === key ? 0 : -1;
       if (side < 0) continue;
       const x = m.x + (m.inset ? book.insetOf(side) : 0) - (side ? 0 : g.pw), y = g.ph / 2 - m.y;
@@ -602,7 +627,7 @@ export class Reader {
         if (want === 1 && !(this.sharp && this.sharp.has(key))) continue;
         await this.queue.add(`${key}@${want.toFixed(2)}`, 11, async () => {
           if (gen !== this.gen || book !== this.book) return;
-          const c = await book.draw(ref, side, want).catch(() => null);
+          const c = await this.page(book, ref, side, want).catch(() => null);
           if (c && gen === this.gen && book === this.book) { this.stage.put(key, c); (this.sharp = this.sharp || new Set()).add(key); if (want === 1) this.sharp.delete(key); this.kick(); }
         });
         if (this.cur !== cur || book !== this.book || gen !== this.gen) return; // turned, closed or laid out again meanwhile
@@ -657,6 +682,7 @@ export class Reader {
       return;
     }
     if (this.moved2) return;
+    if (p.rested) { this.hooks.onDrag(p); return; }
     if (this.view.z > 1) { if (p.far || Math.hypot(q.x - p.x0, q.y - p.y0) > 8 * this.dpr) { p.far = true; this.pan(dx, -dy); } return; }
     if (!this.drag && !p.tried && Math.abs(q.x - p.x0) > 9 * this.dpr && Math.abs(q.x - p.x0) > Math.abs(q.y - p.y0) * 0.8) { p.tried = q.x < p.x0 ? 1 : -1; this.grab(p, p.tried); }
     if (this.drag) this.follow(p);
@@ -713,7 +739,7 @@ export class Reader {
     this.stirred = performance.now();
     clearTimeout(this.holding);
     if (this.pinch) { if (this.pointers.size < 2) { this.pinch = null; this.sharpen(); } return; }
-    if (p.rested) return;
+    if (p.rested) { this.hooks.onLift(); return; }
     if (this.drag) { this.release(cancelled); return; }
     if (p.end) { this.hooks.onEnd(p.end); return; }
     if (p.tried && !cancelled) { this.turn(p.tried); return; }
@@ -752,6 +778,8 @@ export class Reader {
     if (this.hooks.onTap('any')) return; // a menu was open and has closed
     const hit = await this.linkUnder(p);
     if (hit) { if (hit.url) this.hooks.onLink(hit.url); else this.goTo(hit.place); return; }
+    const under = this.pageUnder(p);
+    if (under && this.hooks.onMark(under)) return;
     if (this.view.z > 1 || mid) {
       if (this.tapAt && now - this.tapAt < 300) { // second tap: zoom
         clearTimeout(this.tapTimer); this.tapAt = 0;
@@ -780,6 +808,13 @@ export class Reader {
     if (!ref || ref.k !== 'page') return null;
     const x = side ? bx : bx + g.pw, y = by + g.ph / 2;
     return x < 0 || x > g.pw || y < 0 || y > g.ph ? null : { ref, side, x, y };
+  }
+
+  /** The other way round: where a spot on a page is on the screen, in the page's own CSS pixels. */
+  clientOf(side, x, y) {
+    const g = this.geo, v = this.view, sp = this.cur, shut = g.two && (!sp.left || !sp.right);
+    const bx = (side ? x : x - g.pw) + (g.two ? (shut ? (sp.left ? 1 : -1) * (g.boards ? g.cw : g.pw) / 2 : 0) : -g.pw / 2), by = y - g.ph / 2, d = this.dpr || 1;
+    return { x: ((bx + v.x) * v.z + this.W / 2) / d, y: ((by - v.y) * v.z + this.H / 2) / d };
   }
 
   // ------------------------------------------------------------------ keeping the place

@@ -71,7 +71,7 @@ await p.key('back', 200); check('B closes the sheet, not the voice', await T('L.
 await p.waitForTimeout(400); await p.still();
 const spot = await p.evaluate(async () => { const R = app.reader, T = app.listening.teller, r = R.cur.right || R.cur.left, side = R.cur.right ? 1 : 0, u = r.i, list = await T.telling.of(u), at = await R.book.using(u, c => c.offsetAt(r.p)), s = list.find(s => s.at[0] > at + 40); const [[q]] = await R.book.spots(u, [[s.at[0], s.at[0] + 2]]), g = R.geo; const x = q.x + R.book.insetOf(side) + q.w / 2 + (side ? 0 : -g.pw) - (g.two ? 0 : g.pw / 2), y = q.y + q.h / 2 - g.ph / 2; return { x: (x + R.W / 2) / R.dpr, y: (y + R.H / 2) / R.dpr, u, i: list.indexOf(s), sight: R.book.keyOf(q.ref) === R.book.keyOf(r), open: R.keyOf(R.cur) }; });
 const before = await now();
-await p.mouse.move(spot.x, spot.y); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up(); await p.waitForTimeout(500); await on(); await p.waitForTimeout(150); c = await now();
+await p.mouse.move(spot.x, spot.y); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up(); await p.waitForTimeout(350); await p.evaluate(() => document.querySelector('#pick [aria-label=Listen]').click()); await p.waitForTimeout(500); await on(); await p.waitForTimeout(150); c = await now();
 check('a finger held on a word: read from there', c && c.u === spot.u && c.i === spot.i, [spot, before, c, await T('[R.keyOf(R.cur), R.leaves.length]')]);
 
 // and on words in the middle of sentences
@@ -85,7 +85,7 @@ for (let n = 0; n < 5; n++) {
     return { x: (x + R.W / 2) / R.dpr, y: (y + R.H / 2) / R.dpr, u, at: k, word: m[0], open: R.keyOf(R.cur) };
   }, n);
   if (!w || w.y > V.height - 75) continue; // under the player
-  await p.mouse.move(w.x, w.y); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up(); await p.waitForTimeout(400); await on(); await p.waitForTimeout(150);
+  await p.mouse.move(w.x, w.y); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up(); await p.waitForTimeout(350); await p.evaluate(() => document.querySelector('#pick [aria-label=Listen]').click()); await p.waitForTimeout(400); await on(); await p.waitForTimeout(150);
   const f = await p.evaluate(() => first[0]); check('a finger held on a word inside a sentence: begins with that word', f && f.u === w.u && f.at === w.at, [w, f]);
 }
 
