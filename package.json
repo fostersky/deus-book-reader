@@ -1,6 +1,6 @@
 {
   "name": "deus-book-reader",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "description": "EPUB and PDF reader for the AYN Thor, phones and computers that can read aloud",

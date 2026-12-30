@@ -14,6 +14,7 @@ voice that reads to you.
 - Sets the pages the way you like them, down to how many words are on each one, for every book or for one.
 - Reads a book aloud with an AI voice that runs on the device itself, lights up each word as it is said, and turns
   the pages. In a Bible it leaves out the verse numbers. Or plays an audiobook of your own beside the book.
+- Goes on reading when you close it, open another app or turn the screen off.
 - Highlights in four colors, notes, and one list of everything you marked in all your books.
 - Has a free library inside: more than 77,000 books from Project Gutenberg, with an Add button on each.
 - Goes online for that library only. Everything else works without internet, and nothing asks for a permission.
@@ -45,7 +46,8 @@ voice that reads to you.
 Each device keeps its own books, places and notes. Nothing is sent anywhere.
 
 What differs from the Thor: there is no second screen. An iPhone reads with a voice of its own, because the AI voice takes more
-memory than a web page may use there; on a computer the AI voice is the same as on the Thor. In a browser, and so on an
+memory than a web page may use there. That voice pauses when you leave Deus, for iPhones silence it then; an audiobook of your own
+goes on. On a computer the AI voice is the same as on the Thor. In a browser, and so on an
 iPhone, a free book takes two steps, because a web page isn't allowed to fetch it by itself.
 
 ## Where things are
@@ -94,7 +96,10 @@ How it fits together:
 - `web/js/arrange.js` is the order of the shelf, and moving a book about with a finger or the D-pad.
 - `web/js/notes.js` is highlighting and notes: choosing words with a finger, the ink that is painted onto the pages, and
   the lists. They are kept in `notes.json` beside each book, by their place in the text, so they move with it.
-- `Reading.java` keeps the voice going with the screen off, for those who choose that. Otherwise it pauses.
+- `Reading.java` keeps the voice going with the screen off, in the background, and when Deus is closed. It is the notification with the
+  cover and the buttons. When the window goes while a book is being read, `MainActivity` leaves the page running without one
+  (`keepPage`), and the next window takes it over (`takePage`). It ends when the book does, when it is stopped, or after half an hour
+  of pause. On a computer `desk/main.mjs` does the same with its window. The setting is `goesOn` in `web/js/settings.js`.
 - `alone/` lets the same `web/` run without Android. `alone.js` offers the page everything that `MainActivity.java` offers it on the Thor,
   `store.js` keeps the books in the browser's own database, and `sw.js`, a service worker, hands out what is inside them and
   makes the app open without a connection. `speech.js` runs the voice with WebAssembly, `live.js` speaks with a voice of the
@@ -186,13 +191,16 @@ and are read out as they should. How fast the voice is on a Thor is an estimate:
 second of speech.
 
 For phones and computers, build the website, start `node dev/web.mjs`, and run `dev/shelf.mjs` (what stays, offline, audiobooks,
-photos, free books), `dev/live.mjs` (a device's own voice, played by a stand-in), `dev/mouse.mjs` (mouse and keys) and
+photos, free books, an audiobook that goes on out of sight), `dev/live.mjs` (a device's own voice, played by a stand-in), `dev/mouse.mjs` (mouse and keys) and
 `dev/renew.mjs` (a new version takes over). `dev/window.mjs` opens the program itself. They were run in Chromium, at the size of a
 phone and of a computer; the pages were also looked at in WebKitGTK, which shares Safari's engine. The program was run on Linux only.
 Not checked: a real iPhone, a real Mac, Windows, and with them the installer and the voices those devices bring along.
 
 ## Versions
 
+- **1.6** Goes on reading when Deus is closed, when another app is in front, and with the screen off. On the Thor the notification
+  shows the cover, and buttons to pause, skip and stop. On a computer an icon beside the clock does. On an iPhone this works for
+  audiobooks of your own. To have it pause instead, choose that in the settings for listening.
 - **1.5 for iPhone, iPad, Windows and Mac** The same app without Android: as a web app for the Home Screen, and as a program for
   computers.
 - **1.5** Books can be put in any order by dragging them, or sorted by title, author or what was read last. A button

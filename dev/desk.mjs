@@ -16,7 +16,7 @@ const size = f => `${(fs.statSync(f).size / 1e6).toFixed(0)} MB`;
 const app = path.join(out, 'app');
 fs.rmSync(app, { recursive: true, force: true }); fs.mkdirSync(app, { recursive: true });
 process.stdout.write(run(process.execPath, 'dev/site.mjs', path.join(app, 'site'), '--program'));
-for (const f of ['main.mjs', 'throat.mjs', 'voice.mjs', 'preload.cjs', 'icon.png']) fs.copyFileSync(path.join(root, 'desk', f), path.join(app, f));
+for (const f of ['main.mjs', 'throat.mjs', 'voice.mjs', 'preload.cjs', 'icon.png', 'icon.ico']) fs.copyFileSync(path.join(root, 'desk', f), path.join(app, f));
 fs.copyFileSync(path.join(root, 'alone/network.js'), path.join(app, 'network.js'));
 fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'deus-book-reader', productName: NAME, version, type: 'module', main: 'main.mjs', author: 'Foster Krajewski', description: 'Reads EPUB and PDF books' }, null, 2));
 

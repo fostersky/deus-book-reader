@@ -367,6 +367,11 @@ public final class Library {
         return f == null ? "" : f.getName().endsWith("pdf") ? "pdf" : "epub";
     }
 
+    /** The picture on a book's cover, whether it is there or not. */
+    File cover(String id) {
+        return isId(id) ? new File(root, id + "/cover.jpg") : null;
+    }
+
     /** cover: the one on show. own: the one the book came with. photo: the picture chosen for it. */
     synchronized InputStream picture(String id, String which) throws IOException {
         if (!isId(id)) return null;

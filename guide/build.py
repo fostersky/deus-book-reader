@@ -21,6 +21,7 @@ sections = [
 <p class="first">Tap the middle of the page and choose Listen, or press the stick in. A voice reads to you from this page on. It lights up each word as it says it, and turns the pages. To start at a certain word, hold a finger on it and choose Listen.</p>
 <p>The buttons for it are on the bottom screen. If you keep that screen for something else, they show on the top one for a few seconds instead. Pause, and they stay.</p>
 <p>While it reads, A pauses it, and B stops it. Left and right go a sentence back or on. Up and down change the speed.</p>
+<p>It goes on when you close Deus, open another app or turn the screen off. To pause it then, or to stop it, pull down the notifications at the top of the screen. When you open Deus again, it is on the page that is being read.</p>
 <p>Tap the voice’s name to choose another voice, or to add an audiobook of your own, in one sound file or many. With your own files the words don’t light up, because a file doesn’t say which word is being read.</p>
 <p>In a Bible the voice leaves out the little verse numbers. They stay on the page. Other numbers are read as usual.</p>
 <p>The voices are made on the device and speak English. For a book in another language Deus uses the voice from Android’s settings, if it has one.</p>'''),
@@ -83,7 +84,7 @@ phone = [
 <p class="first">Tap the middle of the page and choose Listen. A voice reads to you from this page on. It lights up each word as it says it, and turns the pages. To start at a certain word, hold a finger on it and choose Listen.</p>
 <p>The voice is one that comes with your phone. Tap its name to choose another, or to add an audiobook of your own, in one sound file or many. With your own files the words don’t light up, because a file doesn’t say which word is being read.</p>
 <p>In a Bible the voice leaves out the little verse numbers. They stay on the page.</p>
-<p>If you hear nothing, turn silent mode off and the volume up. The phone’s voice stops when you leave Deus or lock the screen. An audiobook of your own can go on, if you set it so.</p>'''),
+<p>An audiobook of your own goes on when you leave Deus or lock the phone. The phone’s voice can’t: it pauses, and goes on from the same word when you come back and press play. If you hear nothing, turn the volume up and silent mode off.</p>'''),
  ('notes', 'Highlights and notes', '''
 <p class="first">Hold a finger on a word, and drag to the last one you want. Pick a color to highlight the words, or choose Note to write something about them. The two dots move the ends.</p>
 <p>Tap a highlight to change its color, write or edit its note, or delete it. A dot at its end means that there is a note.</p>
@@ -116,7 +117,7 @@ desk = [
 <p>In a browser it takes one step more, because a web page isn’t allowed to fetch the book itself. Deus leads you through it.</p>'''),
  ('listen', 'Listening', '''
 <p class="first">Click the middle of the page and choose Listen, or press P. A voice reads to you from this page on. It lights up each word as it says it, and turns the pages. To start at a certain word, right-click it and choose Listen.</p>
-<p>While it reads, Enter pauses it, and Escape stops it. Left and right go a sentence back or on. Up and down change the speed. It goes on when you use another window.</p>
+<p>While it reads, Enter pauses it, and Escape stops it. Left and right go a sentence back or on. Up and down change the speed. It goes on when you use another window, and even when you close this one. Open Deus again to see it or to stop it.</p>
 <p>Click the voice’s name to choose another voice, or to add an audiobook of your own, in one sound file or many. With your own files the words don’t light up, because a file doesn’t say which word is being read.</p>
 <p>In a Bible the voice leaves out the little verse numbers. They stay on the page.</p>
 <p>The voices are made on this computer and speak English. For a book in another language Deus uses a voice of the computer’s own, if it has one.</p>'''),

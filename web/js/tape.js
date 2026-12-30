@@ -64,6 +64,9 @@ export class Tape {
     const a = this.a, note = this.note();
     if (note.n !== f.n) { note.n = f.n; note.t = t; }
     this.set('loading');
+    // An iPhone lets go of the loudspeaker when a file has ended, and won't have it back while Deus is out of sight. So a file
+    // that isn't the last one begins again there instead, and at that moment the next one takes over; see tick.
+    this.was = 0; a.loop = native.unending && this.files.at(-1) !== f;
     const src = url(this.rec, f);
     if (a.getAttribute('src') !== src) { a.src = src; this.learn(f); }
     a.preservesPitch = true;
@@ -93,13 +96,14 @@ export class Tape {
 
   tick() {
     if (!this.busy || !this.a.readyState || this.a.seeking) return;
-    const note = this.note(), t = this.a.currentTime;
-    note.t = t;
+    const note = this.note(), t = this.a.currentTime, { was } = this;
+    if (this.a.loop && was > this.a.duration - 2 && t < 2) return void this.nextFile();
+    this.was = t; note.t = t;
     if (this.state !== 'on') return;
     this.reader.clock.stir();
     const now = `${this.label}|${Math.floor(t)}`;
     if (now !== this.told) { this.told = now; this.hooks.onState(); if (this.ontick) this.ontick(); }
-    if (Math.abs(t - (this.saved || 0)) > 5) { this.saved = t; if (!settings.dark) this.reader.wake(); this.reader.saveSoon(); }
+    if (Math.abs(t - (this.saved || 0)) > 5) { this.saved = t; if (!settings.goesOn) this.reader.wake(); this.reader.saveSoon(); }
   }
 
   pause() { if (this.state === 'on' || this.state === 'loading') { this.set('paused'); this.a.pause(); this.reader.saveSoon(); } }
@@ -126,6 +130,7 @@ export class Tape {
     if (t < 0 && i > 0) { const f = files[i - 1]; return this.go(f, Math.max(0, (lens[f.n] || 0) + t)); }
     if (a.duration && t >= a.duration) { if (i + 1 < files.length) return this.go(files[i + 1], 0); t = a.duration - 1; }
     a.currentTime = Math.max(0, t);
+    this.was = 0;
     this.note().t = Math.max(0, t);
     this.hooks.onState();
   }

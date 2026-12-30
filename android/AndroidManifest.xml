@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.deus.reader"
-    android:versionCode="6"
-    android:versionName="1.5">
+    android:versionCode="7"
+    android:versionName="1.6">
 
     <!-- Only for the free library, and only Gutenberg.java uses it: neither the app's page nor a book can go online. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Only for reading on with the screen off, for those who switch that on. -->
+    <!-- Only for reading on with the screen off or the app closed, unless that is switched off. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <queries>

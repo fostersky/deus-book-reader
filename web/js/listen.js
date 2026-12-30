@@ -130,8 +130,8 @@ export class Listening {
       this.whoB.replaceChildren(el('span.name', {}, name), el('span', {}, own ? `${clockTime(this.tape.at)}  ${times(settings.pace)}` : times(settings.pace)));
       this.whoB.setAttribute('aria-label', 'Voice and speed');
     }
-    // for as long as it is meant to go on with the screen off, Android has to know what is going on
-    const m = (s && this.reader.rec && this.reader.rec.meta) || {}, told = s && (settings.dark || native.seated) ? [m.title || 'Book', m.author || '', state !== 'paused'] : ['', '', false];
+    // for as long as it is meant to go on out of sight, Android has to know what is going on
+    const m = (s && this.reader.rec && this.reader.rec.meta) || {}, told = s && (settings.goesOn || native.seated) ? [m.title || 'Book', m.author || '', state !== 'paused'] : ['', '', false];
     if (String(told) !== this.told) { this.told = String(told); native.playing(...told); }
     this.hooks.onState();
   }
@@ -185,7 +185,7 @@ export class Listening {
     const speed = opt('Speed', bar); speed.firstChild.append(num);
     out.push(speed);
     // on a computer it always goes on, and an iPhone's own voice falls silent as soon as the phone is put away
-    if (!native.seated && (own || native.voices !== 'no')) out.push(opt('When the screen goes off', choice([[false, 'Pause'], [true, 'Keep reading']], settings.dark, v => { change({ dark: v }); this.draw(); })));
+    if (!native.seated && (own || native.voices !== 'no')) out.push(opt('With Deus closed or the screen off', choice([[true, own ? 'Keep playing' : 'Keep reading'], [false, 'Pause']], settings.goesOn, v => { change({ goesOn: v }); this.draw(); })));
     if (!own) {
       out.push(opt('Light up', choice([['both', 'Word and sentence'], ['word', 'Word'], ['none', 'Nothing']], settings.glow, v => { change({ glow: v }); this.teller.glow = v; this.teller.relaid(); })));
       out.push(el('div.opt', {}, el('p.note', {}, TALK.howVoice)));
@@ -216,7 +216,7 @@ export class Listening {
     }
   }
   /** The app is out of sight. */
-  away() { if (native.seated) return; this.hushSample(); if (this.source && this.state !== 'paused' && !(settings.dark && !(this.source === this.teller && this.teller.voice && this.teller.voice.mouth))) this.source.pause(); }
+  away() { if (native.seated) return; this.hushSample(); if (this.source && this.state !== 'paused' && !(settings.goesOn && !(this.source === this.teller && this.teller.voice && this.teller.voice.mouth))) this.source.pause(); }
   /** Buttons on headphones and in Android's own player. */
   media(act) {
     if (!this.source) return;

@@ -51,6 +51,7 @@ public class ShellTest {
         a.onConfigurationChanged(new Configuration());
         is("a new screen makes a new page", a.recreated, true);
         Bundle saved = new Bundle();
+        a.carried = true;
         a.onStop(); a.onSaveInstanceState(saved); a.onDestroy();
         MainActivity b = launch(to, saved);
         if (icon != null && !iconFirst) { b.onNewIntent(icon); Handler.pass(50); }
@@ -205,10 +206,24 @@ public class ShellTest {
         main().ran.clear(); bridge().sayPlain("p2", "es", 1f, "this will fail"); is("trouble is passed on", waitFor("p2", 5).contains("\"ok\":false"), true); is("  and tidied up", spoken(), 0);
         is("one voice for all of that", android.speech.tts.TextToSpeech.made, 1); bridge().hush(); Handler.pass(20); is("hushed", android.speech.tts.TextToSpeech.stopped > 0, true);
 
-        System.out.println("With the screen off");
+        System.out.println("With the screen off, or another app in front");
         a.onStop(); is("normally the page sleeps", main().paused, true); a.onStart(); Handler.pass(50);
         bridge().playing("Orthodoxy", "G. K. Chesterton", true); Handler.pass(20); is("asked to keep reading", Activity.serving, 1); a.onStop(); is("the page stays awake", main().paused, false); a.onStart(); Handler.pass(50);
         bridge().playing("", "", false); Handler.pass(20); is("done", Activity.serving, 0); a.onStop(); is("sleeps again", main().paused, true); a.onStart(); Handler.pass(50); open(BOOK);
+
+        System.out.println("Closed while a book is read aloud");
+        bridge().reading(ID); reads(true); WebView r1 = main(); a = swiped(a); is("the page goes on", r1.dead + " " + r1.paused, "false false"); is("on its own, not in the window that was closed", ((android.content.MutableContextWrapper) r1.getContext()).base == Activity.app, true); is("nothing on the bottom screen", windows(), 0); is("Android lets it", Activity.serving > 0 && Reading.going(), true);
+        r1.ran.clear(); bridge().say("k1", "heart", 1f, "50 157 86 54 57 135 16 65 156 102 61"); is("it still hears the voice", waitFor("\"id\":\"k1\"", 60).contains("\"ok\":true"), true); is("and writes down where it is", bridge().save(ID, "state", "{\"page\":5}"), true);
+        int picks = Activity.asked.size(); bridge().pick(); bridge().keepOn(true); bridge().typing(true); bridge().swapScreen(); bridge().leave(); bridge().lower(BOOK); Handler.pass(50); is("what needs a window does nothing", Activity.asked.size() + " " + bridge().screen(), picks + " {\"bottom\":false,\"others\":0}");
+        r1.ran.clear(); MainActivity.tell("{\"type\":\"media\",\"act\":\"pause\"}"); Handler.pass(20); is("the buttons in the notification reach it", heard(r1, "\"pause\""), 1L);
+        a = launch(top, null); is("opened again: the same page, still reading", (main() == r1) + " " + r1.dead + " " + Reading.going(), "true false true"); is("in the new window", ((android.content.MutableContextWrapper) r1.getContext()).base == a, true); is("with the bottom screen as it was wanted", windows() + " " + (below() != null), "1 true"); r1.ran.clear(); a.dispatchKeyEvent(down(103)); is("and the buttons work", last(r1), "window.deus&&deus.key('r1',0)");
+        a = swiped(a); is("closed once more", r1.dead, false); bridge().playing("", "", false); Handler.pass(3000); is("the book ends: nothing is left", r1.dead + " " + Activity.serving, "true 0");
+        a = launch(top, null); open(BOOK); bridge().reading(ID); reads(true); r1 = main(); a = swiped(a); reads(false); Handler.pass(10 * 60000); is("paused from the notification: it waits", r1.dead, false); reads(true); Handler.pass(40 * 60000); is("goes on for as long as it is read", r1.dead, false); reads(false); Handler.pass(31 * 60000); is("and goes after half an hour of silence", r1.dead + " " + Activity.serving, "true 0");
+        a = launch(top, null); open(BOOK); bridge().reading(ID); reads(false); r1 = main(); a = swiped(a); is("closed while paused: closed altogether", r1.dead + " " + Reading.on(), "true false");
+        a = launch(top, null); open(BOOK); bridge().reading(ID); reads(true); r1 = main(); a = swiped(a); r1.client.onRenderProcessGone(r1, null); Handler.pass(50); is("Android takes the page away: nothing is left hanging", r1.dead + " " + Activity.serving, "true 0");
+        a = launch(top, null); open(BOOK); bridge().reading(ID); reads(true); r1 = main(); a = swiped(a); a = launch(low, null); is("opened on the other screen: that one gets a page of its own, with the book", r1.dead + " " + (main() != r1) + " " + main().url.endsWith("?open=" + ID), "true true true"); a.onStop(); a.onDestroy();
+        a = launch(top, null); open(BOOK); bridge().reading(ID); reads(true); r1 = main(); a = carry(a, low, null, false); is("carried to the other screen while reading: no page is left behind", r1.dead + " " + (main() != r1), "true true"); a.onStop(); a.onDestroy(); is("and none after closing", main() == null, true);
+        a = launch(top, null); open(BOOK); bridge().reading(ID);
 
         if (!System.getProperty("sounds").isEmpty()) {
             System.out.println("An audiobook of one's own");
@@ -268,6 +283,9 @@ public class ShellTest {
         System.out.println(bad == 0 ? "\nall " + good + " right" : "\n" + bad + " WRONG of " + (bad + good));
         System.exit(bad == 0 ? 0 : 1);
     }
+    static void reads(boolean going) { bridge().playing("Orthodoxy", "G. K. Chesterton", going); Handler.pass(20); }
+    /** Swiped away from the list of recent apps. The page is told to go on, or not, before the window goes. */
+    static MainActivity swiped(MainActivity a) { new Reading().onTaskRemoved(null); a.onStop(); a.onDestroy(); Handler.pass(5000); return null; }
     static String text(java.io.File dir, String name) throws Exception { java.io.File f = new java.io.File(dir, name); return f.exists() ? new String(Files.readAllBytes(f.toPath())) : "none"; }
     /** Comes back from the picker, and says what is on disk and what the page heard. */
     static String chosen(MainActivity a, int result, String picture, java.io.File home) throws Exception {

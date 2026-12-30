@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.MutableContextWrapper;
 import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
@@ -95,6 +96,15 @@ public final class MainActivity extends Activity {
     private static String photoFor = ""; // the book that a picture is being chosen for
     private static String audioFor = ""; // and the one that sound files are
     private static long iconUsed = -60000; // when Deus was last opened from its icon while already running
+    private static Context app;
+
+    // A page that reads aloud stays when its window is closed. The next window takes it over.
+    private static final long PAUSED = 30 * 60 * 1000; // how long it is kept while nothing is being read
+    private static WebView kept;
+    private static volatile String keptBook = "";
+    private static String keptSays = "";
+    private static int keptDisplay;
+    private static int keptDensity;
 
     private FrameLayout root;
     private WebView web;
@@ -126,6 +136,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        app = getApplicationContext();
         if (library == null) {
             if (Build.VERSION.SDK_INT >= 34) Newer.allowOddZipNames();
             final AssetManager assets = getApplicationContext().getAssets();
@@ -188,10 +199,19 @@ public final class MainActivity extends Activity {
         if (saved != null && photoFor.isEmpty()) photoFor = saved.getString("photo", "");
         if (saved != null && audioFor.isEmpty()) audioFor = saved.getString("audio", "");
         String reopen = saved == null ? "" : saved.getString("book", "");
+        boolean fits = kept != null && keptDisplay == displayId && keptDensity == density;
+        if (kept != null && !fits) { // it was made for the other screen
+            reopen = keptBook;
+            letGo();
+        }
         // opened onto the bottom screen, Deus shows the books there, whatever was open on the top one
         if (SystemClock.elapsedRealtime() - iconUsed < 3000 && isLower(otherDisplay())) reopen = "";
-        openBook = Library.isId(reopen) ? reopen : ""; // known from the start, in case of another move at once
-        showPage(reopen);
+        if (fits) {
+            takePage();
+        } else {
+            openBook = Library.isId(reopen) ? reopen : ""; // known from the start, in case of another move at once
+            showPage(reopen);
+        }
         if (saved == null) take(getIntent());
     }
 
@@ -240,7 +260,11 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         main.removeCallbacks(repeat);
-        if (current.get() == this) Reading.end(this); // with the page goes the voice
+        if (current.get() == this) {
+            current = new WeakReference<MainActivity>(null);
+            if (Reading.going() && pageReady && !isChangingConfigurations()) keepPage();
+            else Reading.end(this); // with the page goes the voice
+        }
         dropPage();
         super.onDestroy();
     }
@@ -301,7 +325,7 @@ public final class MainActivity extends Activity {
                 return answer(r); // requests made by the PDF engine's background worker come this way
             }
         });
-        web = newPage(this);
+        web = newPage(new MutableContextWrapper(this)); // so that it can change windows
         web.addJavascriptInterface(new Bridge(), "DeusNative");
         web.setWebViewClient(new Pages());
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -362,9 +386,59 @@ public final class MainActivity extends Activity {
         web = null;
         pageReady = false;
         root.removeView(old);
+        close(old);
+    }
+
+    private static void close(WebView old) {
         old.removeJavascriptInterface("DeusNative");
         old.destroy();
     }
+
+    /** The window closes while a book is being read aloud: the page goes on without one, as {@link Reading} lets it. */
+    private void keepPage() {
+        letGo();
+        root.removeView(web);
+        kept = web;
+        keptBook = openBook;
+        keptSays = lowerSays;
+        keptDisplay = displayId;
+        keptDensity = density;
+        web = null;
+        pageReady = false;
+        ((MutableContextWrapper) kept.getContext()).setBaseContext(app); // or it would hold on to this window
+        Log.i(TAG, "closed, and reading on");
+    }
+
+    /** Opened again: the page that has been reading comes back, just as it is now. */
+    private void takePage() {
+        main.removeCallbacks(tired);
+        web = kept;
+        kept = null;
+        openBook = keptBook;
+        lowerSays = keptSays;
+        pageReady = true;
+        ((MutableContextWrapper) web.getContext()).setBaseContext(this);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        web.requestFocus();
+    }
+
+    /** Ends a page that has no window. */
+    private static void letGo() {
+        main.removeCallbacks(tired);
+        if (kept == null) return;
+        WebView old = kept;
+        kept = null;
+        Reading.end(app);
+        close(old);
+    }
+
+    private static final Runnable tired = new Runnable() {
+        @Override
+        public void run() {
+            if (!Reading.going()) letGo();
+        }
+    };
 
     static WebResourceResponse answer(WebResourceRequest r) {
         Uri u = r.getUrl();
@@ -388,7 +462,7 @@ public final class MainActivity extends Activity {
         return null;
     }
 
-    private final class Pages extends WebViewClient {
+    private static final class Pages extends WebViewClient {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             return answer(r);
@@ -402,19 +476,25 @@ public final class MainActivity extends Activity {
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             // Usually the system wanting its memory back. Reopen the book, unless the book is the trouble.
-            Log.w(TAG, "page view was closed by the system, starting it again");
-            long now = SystemClock.elapsedRealtime();
-            final boolean again = now - lastGone < 30000;
-            lastGone = now;
+            Log.w(TAG, "page view was closed by the system");
             final WebView gone = v;
             main.post(new Runnable() { // after the bottom screen's page has had the same news
                 @Override
                 public void run() {
-                    if (gone == web) showPage(again ? "" : openBook);
+                    MainActivity a = current.get();
+                    if (gone == kept) letGo();
+                    else if (a != null && gone == a.web) a.pageGone();
                 }
             });
             return true;
         }
+    }
+
+    private void pageGone() {
+        long now = SystemClock.elapsedRealtime();
+        boolean again = now - lastGone < 30000;
+        lastGone = now;
+        showPage(again ? "" : openBook);
     }
 
     static void onMain(Runnable r) {
@@ -427,19 +507,36 @@ public final class MainActivity extends Activity {
             @Override
             public void run() {
                 MainActivity a = current.get();
-                if (a != null && a.pageReady && a.web != null) a.run("deus.on(" + json + ")");
+                if (a != null && a.pageReady && a.web != null) call(a.web, "deus.on(" + json + ")");
+                else if (a == null && kept != null) call(kept, "deus.on(" + json + ")");
                 else waiting.add(json);
             }
         });
     }
 
-    private void run(String js) {
-        if (web != null) web.evaluateJavascript("window.deus&&" + js, null);
+    private static void call(WebView web, String js) {
+        web.evaluateJavascript("window.deus&&" + js, null);
+    }
+
+    private interface Ask {
+        void of(MainActivity a);
+    }
+
+    /** Has the window that is there now do something. There is none while a book is read on after Deus was closed. */
+    private static void ask(final Ask what) {
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                MainActivity a = current.get();
+                if (a != null) what.of(a);
+            }
+        });
     }
 
     // ------------------------------------------------------------------ what the page may ask for
 
-    public final class Bridge {
+    /** Belongs to the page, not to a window, for the page may change windows; see keepPage. */
+    public static final class Bridge {
         @JavascriptInterface
         public String list() {
             return library.list();
@@ -447,10 +544,10 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void pick() {
-            main.post(new Runnable() {
+            ask(new Ask() {
                 @Override
-                public void run() {
-                    choose();
+                public void of(MainActivity a) {
+                    a.choose();
                 }
             });
         }
@@ -488,10 +585,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void photo(final String id) {
             if (!Library.isId(id)) return;
-            main.post(new Runnable() {
+            ask(new Ask() {
                 @Override
-                public void run() {
-                    choosePhoto(id);
+                public void of(MainActivity a) {
+                    a.choosePhoto(id);
                 }
             });
         }
@@ -536,8 +633,12 @@ public final class MainActivity extends Activity {
             main.post(new Runnable() {
                 @Override
                 public void run() {
-                    if (title.isEmpty()) Reading.end(MainActivity.this);
-                    else Reading.show(MainActivity.this, title, by, going);
+                    MainActivity a = current.get();
+                    if (title.isEmpty()) Reading.end(app);
+                    else Reading.show(app, title, by, going, library.cover(a == null ? keptBook : a.openBook));
+                    main.removeCallbacks(tired);
+                    // without a window it ends a moment after the book does, when the page has written down where that was
+                    if (kept != null && !going) main.postDelayed(tired, title.isEmpty() ? 1500 : PAUSED);
                 }
             });
         }
@@ -557,10 +658,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void pickAudio(final String id) {
             if (!Library.isId(id)) return;
-            main.post(new Runnable() {
+            ask(new Ask() {
                 @Override
-                public void run() {
-                    chooseAudio(id);
+                public void of(MainActivity a) {
+                    a.chooseAudio(id);
                 }
             });
         }
@@ -597,7 +698,7 @@ public final class MainActivity extends Activity {
         public String addBundled(String name) {
             if (!name.matches("[a-z]+\\.epub")) return "";
             try {
-                InputStream in = getAssets().open("www/" + name);
+                InputStream in = app.getAssets().open("www/" + name);
                 try {
                     return library.add(in, name, null).id;
                 } finally {
@@ -610,30 +711,31 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public String screen() {
-            Display other = otherDisplay();
-            return "{\"bottom\":" + isLower(other) + ",\"others\":" + (other == null ? 0 : 1) + "}";
+            MainActivity a = current.get();
+            Display other = a == null ? null : a.otherDisplay();
+            return "{\"bottom\":" + (a != null && a.isLower(other)) + ",\"others\":" + (other == null ? 0 : 1) + "}";
         }
 
         @JavascriptInterface
         public void swapScreen() {
-            main.post(new Runnable() {
+            ask(new Ask() {
                 @Override
-                public void run() {
-                    moveToOtherScreen();
+                public void of(MainActivity a) {
+                    a.moveToOtherScreen();
                 }
             });
         }
 
         @JavascriptInterface
         public void keepOn(final boolean on) {
-            main.post(new Runnable() {
+            ask(new Ask() {
                 @Override
-                public void run() {
-                    if (on == staysOn) return;
-                    staysOn = on;
-                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    if (lower != null) lower.keepOn(on);
+                public void of(MainActivity a) {
+                    if (on == a.staysOn) return;
+                    a.staysOn = on;
+                    if (on) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    if (a.lower != null) a.lower.keepOn(on);
                 }
             });
         }
@@ -644,38 +746,44 @@ public final class MainActivity extends Activity {
             main.post(new Runnable() {
                 @Override
                 public void run() {
-                    lowerSays = json == null ? "" : json;
-                    syncLower();
+                    MainActivity a = current.get();
+                    String says = json == null ? "" : json;
+                    if (a == null) keptSays = says;
+                    else a.lowerSays = says;
+                    if (a != null) a.syncLower();
                 }
             });
         }
 
         @JavascriptInterface
         public void reading(String id) {
-            openBook = Library.isId(id) ? id : "";
-            main.post(new Runnable() {
+            MainActivity now = current.get();
+            if (now == null) keptBook = Library.isId(id) ? id : "";
+            else now.openBook = Library.isId(id) ? id : "";
+            ask(new Ask() {
                 @Override
-                public void run() {
-                    claimEdges();
+                public void of(MainActivity a) {
+                    a.claimEdges();
                 }
             });
         }
 
         @JavascriptInterface
         public void typing(boolean on) {
-            typing = on;
+            MainActivity a = current.get();
+            if (a != null) a.typing = on;
         }
 
         @JavascriptInterface
         public void openUrl(final String url) {
-            main.post(new Runnable() {
+            ask(new Ask() {
                 @Override
-                public void run() {
+                public void of(MainActivity a) {
                     Uri u = Uri.parse(url);
                     String s = u.getScheme();
                     if (!"https".equals(s) && !"http".equals(s) && !"mailto".equals(s)) return;
                     try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                        a.startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     } catch (ActivityNotFoundException e) {
                         Log.w(TAG, "nothing can open links here");
                     }
@@ -685,23 +793,24 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void leave() {
-            main.post(new Runnable() {
+            ask(new Ask() {
                 @Override
-                public void run() {
-                    moveTaskToBack(true);
+                public void of(MainActivity a) {
+                    a.moveTaskToBack(true);
                 }
             });
         }
 
         @JavascriptInterface
         public void ready() {
-            main.post(new Runnable() {
+            ask(new Ask() {
                 @Override
-                public void run() {
-                    pageReady = true;
+                public void of(MainActivity a) {
+                    if (a.web == null) return;
+                    a.pageReady = true;
                     List<String> now = new ArrayList<String>(waiting);
                     waiting.clear();
-                    for (String json : now) MainActivity.this.run("deus.on(" + json + ")");
+                    for (String json : now) call(a.web, "deus.on(" + json + ")");
                 }
             });
         }
@@ -1279,7 +1388,7 @@ public final class MainActivity extends Activity {
     }
 
     private void press(String name, int repeat) {
-        if (pageReady) run("deus.key('" + name + "'," + repeat + ")");
+        if (pageReady && web != null) call(web, "deus.key('" + name + "'," + repeat + ")");
     }
 
     @Override
