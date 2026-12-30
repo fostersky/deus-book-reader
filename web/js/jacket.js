@@ -2,6 +2,7 @@
 import { clamp } from './util.js';
 import { drawCloth, drawLetters, drawSpine, letteredCover, lettersReady } from './paper.js';
 import { native } from './native.js';
+import { bookURL } from './where.js';
 
 /**
  * kind   'own' | 'photo' | 'plain'
@@ -47,7 +48,7 @@ export function enlarged(photo, look, w, h, zoom, cx = w / 2, cy = h / 2) {
 /** The cover a book came with. One that Deus lettered itself is lettered afresh, since the name may have changed. */
 export function ownPicture(rec) {
   const { title, author, lettered } = rec.meta;
-  return lettered ? letteredCover(600, 900, title, author) : picture(`/book/${rec.id}/own?v=${rec.cover}`);
+  return lettered ? letteredCover(600, 900, title, author) : picture(bookURL(rec.id, `own?v=${rec.cover}`));
 }
 
 /** The proportions of a cover: its own, or those of an ordinary book. */

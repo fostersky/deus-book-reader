@@ -2,6 +2,7 @@ import { native } from './native.js';
 import { lookOf, settings } from './settings.js';
 import { PAPERS } from './tone.js';
 import { spent } from './clock.js';
+import { bookURL } from './where.js';
 
 /** Where the reader stands: page numbers, the chapter, and how far through. */
 export function whereabouts(reader) {
@@ -35,12 +36,12 @@ export class Below {
 
   shelf() {
     const { books, current } = this.lib;
-    return { view: 'shelf', at: current ? current.id : '', books: books.map(b => ({ id: b.id, title: b.meta.title, cover: `/book/${b.id}/cover?v=${b.cover}`, part: b.state.progress || 0 })) };
+    return { view: 'shelf', at: current ? current.id : '', books: books.map(b => ({ id: b.id, title: b.meta.title, cover: bookURL(b.id, `cover?v=${b.cover}`), part: b.state.progress || 0 })) };
   }
 
   book() {
     const r = this.reader, { rec } = r, m = rec.meta || {};
-    const scene = { view: 'book', id: rec.id, cover: `/book/${rec.id}/cover?v=${rec.cover}`, title: m.title || '', author: m.author || '', night: !!(PAPERS[lookOf(rec).paper] || {}).dark, facts: null };
+    const scene = { view: 'book', id: rec.id, cover: bookURL(rec.id, `cover?v=${rec.cover}`), title: m.title || '', author: m.author || '', night: !!(PAPERS[lookOf(rec).paper] || {}).dark, facts: null };
     if (!r.isOpen || !r.book || !r.cur) return scene; // still opening
     const w = whereabouts(r), c = r.clock;
     const pages = n => `${n} page${n === 1 ? '' : 's'}`;

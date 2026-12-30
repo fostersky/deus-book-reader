@@ -175,6 +175,24 @@ export async function letteredCover(w, h, title, author, look = {}) {
   return c;
 }
 
+/** Safari can't blur while it draws: there the picture is made very small and then large again, a step at a time. */
+function haze(x, img, w, h, fw, fh) {
+  let from = document.createElement('canvas');
+  from.width = 7; from.height = Math.max(3, Math.round(7 * h / w));
+  const y = from.getContext('2d', { alpha: false }), k = from.width / w;
+  y.imageSmoothingQuality = 'high';
+  y.drawImage(img, (w - fw) / 2 * k, (h - fh) / 2 * k, fw * k, fh * k);
+  for (let n = from.width * 2; ; n *= 2) {
+    const last = n * 1.5 >= w, to = last ? null : document.createElement('canvas'), z = last ? x : to.getContext('2d', { alpha: false }), tw = last ? w : n, th = last ? h : Math.round(n * h / w);
+    if (to) { to.width = tw; to.height = th; }
+    z.imageSmoothingQuality = 'high';
+    z.drawImage(from, 0.5, 0.5, from.width - 1, from.height - 1, 0, 0, tw, th);
+    if (last) break;
+    from = to;
+  }
+  x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, 0, w, h);
+}
+
 /** The front board, with the cover picture carried out to the edges and a hinge by the spine. look: see jacket.js */
 export async function frontBoard(w, h, img, title, author, look = {}) {
   const c = document.createElement('canvas');
@@ -195,11 +213,13 @@ export async function frontBoard(w, h, img, title, author, look = {}) {
     const { edge } = coverColours(img);
     x.fillStyle = css(edge); x.fillRect(0, 0, w, h);
     if (lum(edge) > 0.012) { // a coloured cover runs on into its own blurred likeness; a black one is already endless
-      x.save();
-      x.filter = `blur(${Math.round(w / 14)}px) brightness(.5) saturate(1.1)`;
       const f = Math.max(w / iw, h / ih) * 1.25;
-      x.drawImage(img, (w - iw * f) / 2, (h - ih * f) / 2, iw * f, ih * f);
-      x.restore();
+      if ('filter' in x) {
+        x.save();
+        x.filter = `blur(${Math.round(w / 14)}px) brightness(.5) saturate(1.1)`;
+        x.drawImage(img, (w - iw * f) / 2, (h - ih * f) / 2, iw * f, ih * f);
+        x.restore();
+      } else haze(x, img, w, h, iw * f, ih * f);
     }
     const plain = lum(edge) <= 0.012;
     const fit = Math.min(w / iw, h / ih), fill = Math.max(w / iw, h / ih);

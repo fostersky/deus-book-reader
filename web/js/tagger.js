@@ -1,10 +1,11 @@
 // Tells nouns from verbs, so that "read", "live" and "object" are said the right way. An averaged perceptron
 // that learned from two million words of older novels; see voice/tag.py.
+import { ROOT } from './where.js';
 let kept = null;
 
 export class Tagger {
   static load() {
-    kept = kept || fetch('/app/voice/tag.json').then(r => r.json()).then(d => new Tagger(d)).catch(e => { kept = null; throw e; });
+    kept = kept || fetch(`${ROOT}app/voice/tag.json`).then(r => r.json()).then(d => new Tagger(d)).catch(e => { kept = null; throw e; });
     return kept;
   }
   constructor({ tags, sure, w }) {

@@ -367,12 +367,14 @@ async function arrive(b) {
     return open(lib.get(first));
   }
   lib.load(first);
+  free.recount();
   lib.report(good, [...b.bad, ...bad], b.old.length);
 }
 
 // -------------------------------------------------------------------- starting up
 
 addEventListener('visibilitychange', () => { if (document.hidden) { listening.away(); reader.saveNow(); studio.keep(); } });
+document.addEventListener('deus-closing', () => { reader.saveNow(); studio.keep(); }); // the window of the program for computers
 addEventListener('pagehide', () => reader.saveNow());
 
 (async () => {

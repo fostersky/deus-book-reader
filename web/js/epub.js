@@ -1,4 +1,5 @@
 import { parseXML } from './util.js';
+import { bookURL } from './where.js';
 
 const all = (node, name) => node ? [...node.getElementsByTagNameNS('*', name)] : [];
 const one = (node, name) => all(node, name)[0];
@@ -23,7 +24,7 @@ const FONT_ALGS = /idpf\.org\/2008\/embedding|ns\.adobe\.com\/pdf\/enc#RC/;
 export class Epub {
   constructor(id) {
     this.id = id;
-    this.base = `/book/${id}/z/`;
+    this.base = bookURL(id, 'z/');
   }
 
   url(path) { return this.base + path.split('/').map(encodeURIComponent).join('/'); }
@@ -34,7 +35,7 @@ export class Epub {
   }
 
   async open() {
-    this.sizes = await (await fetch(`/book/${this.id}/index`)).json();
+    this.sizes = await (await fetch(bookURL(this.id, 'index'))).json();
     this.names = new Map(Object.keys(this.sizes).map(n => [n.toLowerCase(), n]));
     await this.checkLocks();
     const box = parseXML(await this.text('META-INF/container.xml') || '');

@@ -3,6 +3,7 @@
 import { Tagger } from './tagger.js';
 import { Guesser } from './guesser.js';
 import { cardinal, ordinal, year, roman } from './numbers.js';
+import { ROOT } from './where.js';
 
 const PRIMARY = 'ˈ', SECONDARY = 'ˌ';
 const VOWELS = new Set('AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻ'), CONSONANTS = new Set('bdfhjklmnpstvwzðŋɡɹɾʃʒʤʧθ');
@@ -270,7 +271,7 @@ const TAG = { '"': '"', '“': '"', '”': '"', '(': '(', ')': '(', '[': '(', ']
 export class English {
   /** @param land 'us' or 'gb' */
   static async load(land = 'us') {
-    const [words, tagger, guesser] = await Promise.all([fetch(`/app/voice/${land}.txt`).then(r => r.text()), Tagger.load(), Guesser.load()]);
+    const [words, tagger, guesser] = await Promise.all([fetch(`${ROOT}app/voice/${land}.txt`).then(r => r.text()), Tagger.load(), Guesser.load()]);
     const e = new English();
     e.land = land; e.lexicon = new Lexicon(words, land === 'gb'); e.tagger = tagger; e.guesser = guesser; e.guessed = new Map();
     return e;

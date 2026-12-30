@@ -19,14 +19,16 @@ export class Teller {
     this.rate = 1;
     this.glow = 'both'; // both, word, none
     this.clips = [];    // the passage being said, and those that are ready
-    this.els = [0, 1].map(() => {
-      const a = new Audio();
-      a.preload = 'auto';
-      a.addEventListener('ended', () => this.over(a));
-      a.addEventListener('error', () => { if (a.clip) this.over(a); });
-      a.addEventListener('timeupdate', () => this.follow());
-      return a;
-    });
+    this.els = this.tapes = [new Audio(), new Audio()].map(a => this.hear(a));
+  }
+
+  /** What a passage is played on: two of them, so that the next one can be got ready. */
+  hear(a) {
+    a.preload = 'auto';
+    a.addEventListener('ended', () => this.over(a));
+    a.addEventListener('error', () => { if (a.clip) this.over(a); });
+    a.addEventListener('timeupdate', () => this.follow());
+    return a;
   }
 
   get busy() { return this.state !== 'off'; }
@@ -52,8 +54,8 @@ export class Teller {
   /** The voice for this book: one of Deus's own for English, otherwise Android's for its language. */
   async pick(book, id) {
     const lang = await this.language(book);
-    if (lang === 'en' && VOICES[id] && !this.ownBroken) return new OwnVoice(id);
-    return await native.speaks(lang) ? new DeviceVoice(lang) : null;
+    if (lang === 'en' && VOICES[id] && !this.ownBroken && native.voices === 'here') return new OwnVoice(id);
+    return await native.speaks(lang) ? native.liveVoice(lang, id) || new DeviceVoice(lang) : null;
   }
 
   /** @param from {u, at}: a place in the book; without it, where the voice was last if that is in sight, or else the top of the page */
@@ -87,6 +89,7 @@ export class Teller {
     const token = this.token = {};
     this.aim = spot;
     this.last = false;
+    this.els = this.voice.mouth ? (this.mouths = this.mouths || [this.voice.mouth(), this.voice.mouth()].map(a => this.hear(a))) : this.tapes;
     this.passages = new Passages(this.telling, this.voice.size);
     this.passages.start(spot);
     this.set('loading');
@@ -148,7 +151,7 @@ export class Teller {
       if (!ok()) return;
       if (!clip) continue;
       this.failures = 0;
-      Object.assign(clip, { p, url: URL.createObjectURL(clip.blob), k: -1 });
+      Object.assign(clip, { p, url: clip.blob ? URL.createObjectURL(clip.blob) : '', k: -1 });
       this.clips.push(clip);
       this.arrived();
     }
@@ -202,7 +205,7 @@ export class Teller {
     this.aim = null;
     this.set('on');
     this.reader.wake();
-    a.play().catch(e => { if (a.clip === c && this.state === 'on' && e.name !== 'AbortError') { console.warn('sound', e.message); this.trouble('sound'); } });
+    a.play().catch(e => { if (a.clip === c && this.state === 'on' && e.name !== 'AbortError') { console.warn('sound', e.message); this.trouble(this.voice.mouth && e.name !== 'NotAllowedError' ? 'failed' : 'sound'); } });
     if (next) this.load(this.els[1], next);
     this.follow();
   }

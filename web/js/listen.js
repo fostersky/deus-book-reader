@@ -2,13 +2,14 @@
 // one of Deus's voices or an audiobook of the reader's own.
 import { $, el, clamp } from './util.js';
 import { native } from './native.js';
-import { icon, toast, ask } from './ui.js';
+import { icon, toast, hush, ask } from './ui.js';
 import * as panels from './panels.js';
 import { opt, choice } from './pagelook.js';
 import { settings, change } from './settings.js';
 import { Teller } from './teller.js';
 import { Tape, clockTime, takeAudio } from './tape.js';
 import { VOICES, OwnVoice, DeviceVoice } from './voices.js';
+import { TALK } from './words.js';
 
 export const SLOW = 0.6, FAST = 2.5;
 const times = r => `${String(Math.round(r * 100) / 100)}\u00d7`;
@@ -16,9 +17,9 @@ const keep = rec => native.save(rec.id, 'state', rec.state);
 const TELL = {
   nothing: ['There are no words to read here', 'The pages of this book are pictures, so a voice has nothing to go by. You can still add an audiobook of your own.'],
   end: ['Nothing more to read from here', 'Go back a few pages and start again.'],
-  language: ['No voice for this language yet', 'Deus\u2019s own voices speak English. For other languages it uses Android\u2019s: add one in Android\u2019s settings, under Text-to-speech.'],
+  language: ['No voice for this language yet', TALK.noLanguage],
   failed: ['The voice stopped working', 'Close Deus, open it again and press Listen once more.'],
-  sound: ['No sound', 'Android didn\u2019t let Deus play sound just now. Press Listen again.'],
+  sound: ['No sound', TALK.noSound],
 };
 
 export class Listening {
@@ -48,13 +49,14 @@ export class Listening {
   get state() { return this.source ? this.source.state : 'off'; }
   /** Whether a book is read from its audiobook. */
   own(rec) { return !!(rec && rec.audio && rec.audio.length && (rec.state || {}).by !== 'voice'); }
-  voiceOf(rec) { const v = (rec && rec.state && rec.state.voice) || settings.voice; return VOICES[v] || v === 'android' ? v : 'heart'; }
+  voiceOf(rec) { const v = (rec && rec.state && rec.state.voice) || settings.voice; if (native.voices === 'no') return /^android/.test(v) ? v : 'android'; return VOICES[v] || v === 'android' ? v : 'heart'; }
 
-  start(from) {
+  start(from, sure) {
     const { rec } = this.reader;
     if (!rec || !this.reader.isOpen) return;
     this.hushSample();
     const own = this.own(rec) && !from;
+    if (!own && !sure && native.voices === 'away' && VOICES[this.voiceOf(rec)]) return void this.wanted(this.voiceOf(rec), true).then(ok => { if (ok && this.reader.rec === rec && !this.busy) this.start(from, true); });
     (own ? this.teller : this.tape).stop();
     this.teller.rate = this.tape.rate = settings.pace;
     this.teller.glow = settings.glow;
@@ -62,6 +64,26 @@ export class Listening {
     if (own) this.tape.start(); else this.teller.start(this.voiceOf(rec), from);
     if (!settings.heardOf) { change({ heardOf: true }); toast('Tap the voice\u2019s name to choose another voice or use your own audiobook', { ms: 6000 }); }
   }
+  /**
+   * On a website Deus's own voices have to be fetched before the first of them can speak.
+   * @returns whether there is a voice now, that one or the device's
+   */
+  async wanted(id, reading) {
+    if (native.voices !== 'away' || !VOICES[id]) return true;
+    if (reading && await this.teller.language(this.reader.book) !== 'en') return true;
+    if (this.coming) { toast('The voices are still on their way', { ms: 2000 }); return false; }
+    const v = await ask({ title: 'Get Deus\u2019s voices?', text: 'They sound like people reading. It\u2019s one download of 90 MB, and after that they need no internet.', stack: true, actions: [{ label: 'Get the voices', kind: 'solid', value: 'get' }, { label: TALK.use, value: 'device' }, { label: 'Not now', kind: 'quiet', value: '' }] });
+    if (v === 'device') { change({ voice: 'android' }); const { rec } = this.reader; if (rec && rec.state && rec.state.voice) { rec.state.voice = 'android'; keep(rec); } return true; }
+    if (v !== 'get') return false;
+    const show = part => toast(`Getting the voices, ${Math.round(part * 100)}%`, { ms: 0, progress: part });
+    show(0);
+    this.coming = native.fetchVoices(show).then(() => { hush(); return true; }, e => { console.warn('voices', e && e.message); toast('The voices didn\u2019t arrive. Check the connection and try again; what is here already is kept.', { ms: 6000 }); return false; });
+    const ok = await this.coming;
+    this.coming = null;
+    if (ok && this.again && panels.shown()) this.again();
+    return ok;
+  }
+
   stop() { this.teller.stop(); this.tape.stop(); }
   toggle() { if (this.source) { this.linger(); this.source.toggle(); } else this.start(); }
   skip(dir) { if (this.source) { this.linger(); this.source.skip(dir); } }
@@ -75,8 +97,8 @@ export class Listening {
   }
 
   trouble(why) {
-    if (why === 'instead') return toast('Deus\u2019s own voice didn\u2019t start, so Android\u2019s is reading', { ms: 5000 });
-    if (why === 'slow') return toast('This voice is hard work for this device. If it keeps stopping, choose Android\u2019s voice.', { ms: 7000 });
+    if (why === 'instead') return toast(TALK.instead, { ms: 5000 });
+    if (why === 'slow') return toast(TALK.slow, { ms: 7000 });
     const [title, text] = TELL[why] || TELL.failed;
     ask({ title, text, actions: [{ label: 'OK', kind: 'solid', value: true }] });
   }
@@ -109,7 +131,7 @@ export class Listening {
       this.whoB.setAttribute('aria-label', 'Voice and speed');
     }
     // for as long as it is meant to go on with the screen off, Android has to know what is going on
-    const m = (s && this.reader.rec && this.reader.rec.meta) || {}, told = s && settings.dark ? [m.title || 'Book', m.author || '', state !== 'paused'] : ['', '', false];
+    const m = (s && this.reader.rec && this.reader.rec.meta) || {}, told = s && (settings.dark || native.seated) ? [m.title || 'Book', m.author || '', state !== 'paused'] : ['', '', false];
     if (String(told) !== this.told) { this.told = String(told); native.playing(...told); }
     this.hooks.onState();
   }
@@ -144,7 +166,7 @@ export class Listening {
     // what is kept with the book is replaced by a copy whenever it is saved, so it is looked up afresh each time
     const { rec } = ctx, out = [], note = patch => { Object.assign(rec.state = rec.state || {}, patch); keep(rec); }, own = this.own(rec), files = rec.audio || [], here = this.reader.rec === rec && this.reader.isOpen, live = here && this.busy;
     this.again = again;
-    out.push(opt('Who reads this book', choice([['voice', 'AI voice'], ['own', 'Your audiobook']], own ? 'own' : 'voice', v => {
+    out.push(opt('Who reads this book', choice([['voice', TALK.reads], ['own', 'Your audiobook']], own ? 'own' : 'voice', v => {
       if (v === 'own' && !files.length) { native.pickAudio(rec.id); return again(); }
       note({ by: v });
       if (live) { this.stop(); this.start(); }
@@ -152,8 +174,8 @@ export class Listening {
     })));
     if (own) out.push(...this.tape.controls(rec, again, live));
     else {
-      const now = this.voiceOf(rec), set = id => { note({ voice: id }); change({ voice: id }); if (live) this.teller.start(id, rec.state.heard && { ...rec.state.heard }); else this.sample(id); };
-      out.push(opt('Voice', choice([...Object.entries(VOICES).map(([id, v]) => [id, [el('b', {}, v.name), el('small', {}, v.who)], { 'aria-label': `${v.name}, ${v.who}` }]), ['android', [el('b', {}, 'Android\u2019s voice'), el('small', {}, 'Set up in Android\u2019s settings')], { 'aria-label': 'Android\u2019s voice' }]], now, set, 'div.voices')));
+      const now = this.voiceOf(rec), set = async id => { note({ voice: id }); change({ voice: id }); if (!await this.wanted(id)) return; if (live && this.busy) this.teller.start(this.voiceOf(rec), rec.state.heard && { ...rec.state.heard }); else this.sample(this.voiceOf(rec)); };
+      out.push(opt('Voice', choice([...Object.entries(native.voices === 'no' ? {} : VOICES).map(([id, v]) => [id, [el('b', {}, v.name), el('small', {}, v.who)], { 'aria-label': `${v.name}, ${v.who}` }]), ['android', [el('b', {}, TALK.voice), el('small', {}, TALK.voiceNote)], { 'aria-label': TALK.voice }], ...native.deviceVoices(here && this.teller.lang || 'en').map(v => [`android:${v.id}`, [el('b', {}, v.name), el('small', {}, v.who)], { 'aria-label': `${v.name}, ${v.who}` }])], now, set, 'div.voices')));
     }
     const num = el('b', {}, times(settings.pace)), bar = el('input', { type: 'range', min: SLOW * 20, max: FAST * 20, step: 1, 'aria-label': 'Speed' });
     const show = () => { bar.style.setProperty('--fill', `${(bar.value - bar.min) / (bar.max - bar.min) * 100}%`); num.textContent = times(bar.value / 20); };
@@ -162,10 +184,11 @@ export class Listening {
     bar.nudge = d => { bar.value = +bar.value + d; bar.oninput(); };
     const speed = opt('Speed', bar); speed.firstChild.append(num);
     out.push(speed);
-    out.push(opt('When the screen goes off', choice([[false, 'Pause'], [true, 'Keep reading']], settings.dark, v => { change({ dark: v }); this.draw(); })));
+    // on a computer it always goes on, and an iPhone's own voice falls silent as soon as the phone is put away
+    if (!native.seated && (own || native.voices !== 'no')) out.push(opt('When the screen goes off', choice([[false, 'Pause'], [true, 'Keep reading']], settings.dark, v => { change({ dark: v }); this.draw(); })));
     if (!own) {
       out.push(opt('Light up', choice([['both', 'Word and sentence'], ['word', 'Word'], ['none', 'Nothing']], settings.glow, v => { change({ glow: v }); this.teller.glow = v; this.teller.relaid(); })));
-      out.push(el('div.opt', {}, el('p.note', {}, 'The voice is made on this device by an AI and needs no internet. To have it read from a certain word, hold a finger on the word and choose Listen.')));
+      out.push(el('div.opt', {}, el('p.note', {}, TALK.howVoice)));
       if (!files.length) out.push(el('div.opt', {}, el('button.line.wide', { onclick: () => native.pickAudio(rec.id) }, 'Add your own audiobook')));
     }
     return out;
@@ -173,13 +196,15 @@ export class Listening {
 
   /** A few words to judge a voice by. */
   async sample(id) {
-    const mine = this.sampling = {}, v = VOICES[id] ? new OwnVoice(id) : new DeviceVoice('en');
+    const mine = this.sampling = {}, v = VOICES[id] ? new OwnVoice(id) : native.liveVoice('en', id) || new DeviceVoice('en');
     this.sampler.pause();
+    if (this.mouth) this.mouth.pause();
     native.hush();
     try {
       await v.prepare();
       const c = await v.speak({ text: `Hello${VOICES[id] ? `, I\u2019m ${v.of.name}` : ''}. Shall we begin?`, end: 's' }, settings.pace);
       if (mine !== this.sampling || !c) return;
+      if (v.mouth) { if (!await native.speaks('en')) throw new Error('no voice'); this.mouth = v.mouth(); this.mouth.clip = c; this.mouth.playbackRate = settings.pace; await this.mouth.play(); return; }
       if (this.sampler.src) URL.revokeObjectURL(this.sampler.src);
       this.sampler.src = URL.createObjectURL(c.blob);
       this.sampler.playbackRate = settings.pace / c.speed;
@@ -187,17 +212,17 @@ export class Listening {
     } catch (e) {
       if (mine !== this.sampling || e.name === 'AbortError') return;
       console.warn('sample', e && e.message);
-      toast(VOICES[id] ? 'That voice didn\u2019t start. Try again in a moment.' : 'Android has no voice set up. Add one in its settings, under Text-to-speech.', { ms: 5000 });
+      toast(VOICES[id] ? 'That voice didn\u2019t start. Try again in a moment.' : TALK.noVoice, { ms: 5000 });
     }
   }
   /** The app is out of sight. */
-  away() { this.hushSample(); if (this.source && this.state !== 'paused' && !settings.dark) this.source.pause(); }
+  away() { if (native.seated) return; this.hushSample(); if (this.source && this.state !== 'paused' && !(settings.dark && !(this.source === this.teller && this.teller.voice && this.teller.voice.mouth))) this.source.pause(); }
   /** Buttons on headphones and in Android's own player. */
   media(act) {
     if (!this.source) return;
     if (act === 'stop') this.stop(); else if (act === 'next') this.skip(1); else if (act === 'back') this.skip(-1); else if ((act === 'play') === (this.state === 'paused')) this.toggle();
   }
-  hushSample() { this.sampling = null; this.sampler.pause(); }
+  hushSample() { this.sampling = null; this.sampler.pause(); if (this.mouth) this.mouth.pause(); }
 
   /** News about audio files being copied in. */
   async audio(ev, find) {

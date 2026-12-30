@@ -1,6 +1,7 @@
 // The order of the books on the shelf, and moving them about by hand: hold one and drag it, or carry it with the D-pad.
 import { $, el, clamp } from './util.js';
 import { settings, change } from './settings.js';
+import { TALK } from './words.js';
 
 const HOLD = 360; // how long a finger rests on a book before it comes loose
 const SLIP = 12;  // and how far it may slip meanwhile
@@ -39,8 +40,8 @@ export class Arrange {
   draw() {
     const pad = document.body.classList.contains('pad'), b = this.carried;
     this.bar.classList.toggle('moving', !!b);
-    this.bar.replaceChildren(...(b ? [el('p', {}, pad ? 'Move it with the D-pad, then press A' : 'Tap the place where it should go'), el('button', { onclick: () => this.put() }, 'Done')]
-      : [...ORDERS.map(([k, name]) => el(`button${settings.sort === k ? '.on' : ''}`, { 'aria-pressed': String(settings.sort === k), onclick: () => this.order(k) }, name)), el('p', {}, 'Hold and drag to move')]));
+    this.bar.replaceChildren(...(b ? [el('p', {}, pad ? TALK.move : 'Tap the place where it should go'), el('button', { onclick: () => this.put() }, 'Done')]
+      : [...ORDERS.map(([k, name]) => el(`button${settings.sort === k ? '.on' : ''}`, { 'aria-pressed': String(settings.sort === k), onclick: () => this.order(k) }, name)), el('p', {}, TALK.drag)]));
     for (const c of this.grid.children) c.classList.toggle('carried', !!b && c.book === b);
   }
 
@@ -109,7 +110,10 @@ export class Arrange {
     });
     addEventListener('pointermove', e => {
       if (this.held && e.pointerId === this.held.id) return this.follow(e.clientX, e.clientY);
-      if (p && e.pointerId === p.id && Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLIP) drop(); // the list is being moved, not a book
+      if (!p || e.pointerId !== p.id || Math.hypot(e.clientX - p.x, e.clientY - p.y) <= SLIP) return;
+      const q = p;
+      drop(); // the list is being moved, not a book
+      if (e.pointerType === 'mouse' && this.lib.books.length > 1) { this.lift(q); this.follow(e.clientX, e.clientY); } // unless it's a mouse, which has a wheel for the list
     });
     const end = e => { if (this.held && e.pointerId === this.held.id) this.land(e.type === 'pointercancel'); if (p && e.pointerId === p.id) drop(); };
     addEventListener('pointerup', end);

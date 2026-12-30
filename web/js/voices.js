@@ -69,7 +69,7 @@ export class OwnVoice {
     if (ids.length > MOST) ids.length = MOST; // far longer than any passage ought to be
     const s = Math.min(1.5, Math.max(0.7, speed)), id = `v${++count}`, got = await native.say({ id, voice: this.id, speed: s, sounds: ids.join(' ') });
     if (!got.ok) throw new VoiceError(got.reason);
-    const buffer = await (await fetch(`/voice/${id}`)).arrayBuffer(), n = new DataView(buffer).getInt32(0, true), frames = new Int16Array(buffer, 4, n), all = new Int16Array(buffer, 4 + n * 2);
+    const buffer = await native.sound(id), n = new DataView(buffer).getInt32(0, true), frames = new Int16Array(buffer, 4, n), all = new Int16Array(buffer, 4 + n * 2);
     // the network surrounds each passage with silence; what belongs between two is decided here
     const sum = new Float32Array(n + 1);
     for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + frames[i];
@@ -90,7 +90,7 @@ export class DeviceVoice {
   async speak(p, speed) {
     const id = `d${++count}`, got = await native.sayPlain({ id, lang: this.lang, speed, text: p.text.replace(/[\u2018\u2019]/g, "'") });
     if (!got.ok) throw new VoiceError(got.reason);
-    const buffer = await (await fetch(`/voice/${id}`)).arrayBuffer(), s = readWav(buffer);
+    const buffer = await native.sound(id), s = readWav(buffer);
     if (!s || !s.pcm.length) return null;
     const rest = Math.round((PAUSE[p.end] || 0.1) / speed * s.rate), pcm = new Int16Array(s.pcm.length + rest), length = s.pcm.length / s.rate, words = [];
     pcm.set(s.pcm);

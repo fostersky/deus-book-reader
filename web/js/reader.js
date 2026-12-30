@@ -18,7 +18,7 @@ const AWAKE = 12 * 60; // seconds the screen stays on after the last page turn
 /** The space one page may take on a screen of W by H pixels, with S and B kept free for the stack of pages and the boards. */
 export function roomFor(W, H, two, boards) {
   const S = Math.max(4, Math.round(H * 0.012)), B = boards ? Math.max(3, Math.round(H * 0.007)) : 0, air = boards ? 0 : Math.round(H * 0.012);
-  return { room: { w: two ? Math.floor(W / 2) - S - B - (air >> 1) : W - 2 * (S + B) - air, h: H - 2 * B - 2 * air, two, short: Math.min(W, H) }, two, S, B };
+  return { room: { w: two ? Math.floor(W / 2) - S - B - (air >> 1) : W - 2 * (S + B) - air, h: H - 2 * B - 2 * air, two, short: Math.min(W, H, native.tallest * (window.devicePixelRatio || 1)) }, two, S, B };
 }
 /** The page look as it stands for one shape of screen. */
 export const forShape = (look, shape) => ({ ...look, words: look.words[shape], size: look.size[shape], pages: look.pages[shape] });
@@ -141,8 +141,10 @@ export class Reader {
   measureScreen() {
     const d = window.devicePixelRatio || 1;
     this.dpr = d;
-    this.W = this.exact ? this.exact.w : Math.round(window.innerWidth * d);
-    this.H = this.exact ? this.exact.h : Math.round(window.innerHeight * d);
+    const f = $('#field'), r = f ? f.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }; // a phone with a notch has less to give than its whole screen
+    this.left = r.left; this.top = r.top;
+    this.W = this.exact ? this.exact.w : Math.round(r.width * d);
+    this.H = this.exact ? this.exact.h : Math.round(r.height * d);
   }
 
   /** Works out the page size for this screen and hands it to the book. */
@@ -648,10 +650,10 @@ export class Reader {
     c.addEventListener('contextmenu', e => e.preventDefault());
   }
 
-  at2(e) { const d = this.dpr || 1; return { x: e.clientX * d - this.W / 2, y: e.clientY * d - this.H / 2 }; }
+  at2(e) { const d = this.dpr || 1; return { x: (e.clientX - (this.left || 0)) * d - this.W / 2, y: (e.clientY - (this.top || 0)) * d - this.H / 2 }; }
 
   down(e) {
-    if (!this.isOpen) return;
+    if (!this.isOpen || e.button > 0) return; // only a finger, or a mouse's first button
     try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events have no pointer to capture */ }
     const p = this.at2(e);
     this.pointers.set(e.pointerId, { ...p, x0: p.x, y0: p.y, t: performance.now(), trace: [[performance.now(), p.x, p.y]] });

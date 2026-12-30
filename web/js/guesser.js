@@ -1,11 +1,12 @@
 // Guesses how a word is said from how it is spelled, for names and other words that are in no dictionary.
 // A small neural network that learned from the dictionaries; see voice/guess.py.
+import { ROOT } from './where.js';
 const LETTERS = "'abcdefghijklmnopqrstuvwxyz", SOUNDS = 'AIOWYbdfhijklmnpstuvwzæðŋɑɔəɛɜɡɪɹɾʃʊʌʒʤʧˈˌθᵊᵻ';
 let kept = null;
 
 export class Guesser {
   static load() {
-    kept = kept || fetch('/app/voice/guess.bin').then(r => r.arrayBuffer()).then(b => new Guesser(b)).catch(e => { kept = null; throw e; });
+    kept = kept || fetch(`${ROOT}app/voice/guess.bin`).then(r => r.arrayBuffer()).then(b => new Guesser(b)).catch(e => { kept = null; throw e; });
     return kept;
   }
   /** One line of JSON naming the tables, then each table: a scale for every row, and the rows in 8 bits. */

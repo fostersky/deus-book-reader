@@ -272,7 +272,7 @@ export class Painter {
   }
 
   paintImage(ctx, im, r, tone) {
-    const src = im.svg ? this.pictures.get(im.el) : this.pictures.get(im.el) || im.el;
+    let src = im.svg ? this.pictures.get(im.el) : this.pictures.get(im.el) || im.el;
     if (!src) return;
     const iw = src.naturalWidth || src.videoWidth || src.width, ih = src.naturalHeight || src.videoHeight || src.height;
     if (!iw || !ih) return;
@@ -287,7 +287,7 @@ export class Painter {
     ctx.globalAlpha = c.opacity;
     if (c.fit === 'cover') { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); }
     if (tone.dark) {
-      if (kind === 'lineart') { ctx.filter = 'invert(1) sepia(.35) brightness(.86)'; if (kind.opaque) ctx.globalCompositeOperation = 'lighten'; } else ctx.globalAlpha *= 0.88;
+      if (kind === 'lineart') { if ('filter' in ctx) ctx.filter = 'invert(1) sepia(.35) brightness(.86)'; else src = negative(src, iw, ih); } else ctx.globalAlpha *= 0.88;
     } else if (tone.key !== 'plain') ctx.globalCompositeOperation = 'multiply'; // printed on the paper rather than pasted over it
     try { ctx.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); } catch { /* a picture that would not decode */ }
     ctx.restore();
@@ -522,6 +522,18 @@ function numberOf(li) {
 }
 
 const looks = new WeakMap();
+const negatives = new WeakMap();
+/** A drawing with light and dark the other way round, for browsers that can't do that while they draw. */
+function negative(src, w, h) {
+  if (negatives.has(src)) return negatives.get(src);
+  const s = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
+  const all = (how, fill) => { x.globalCompositeOperation = how; if (fill) { x.fillStyle = fill; x.fillRect(0, 0, c.width, c.height); } else x.drawImage(src, 0, 0, c.width, c.height); };
+  all('source-over'); all('difference', '#fff'); all('multiply', '#dbcfb4'); all('destination-in');
+  negatives.set(src, c);
+  return c;
+}
+
 /** 'lineart' for black-on-clear or black-on-white drawings, which a dark page has to turn round. */
 export function look(img) {
   if (looks.has(img)) return looks.get(img);

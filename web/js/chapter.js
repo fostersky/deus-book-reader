@@ -3,6 +3,8 @@ import { resolve } from './epub.js';
 import { countWords, sleep } from './util.js';
 import { NUMBER, kindOf, hushVerses } from './verses.js';
 import { createHyphenator } from '../vendor/hyphen/hyphen.js';
+import { ROOT } from './where.js';
+import { native } from './native.js';
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
 const SHY = '\u00AD';
@@ -18,7 +20,7 @@ export const FACES = {
 
 let sheet = null;
 async function faceRules(names) {
-  sheet = sheet || (await (await fetch('/app/fonts/fonts.css')).text()).split('\n');
+  sheet = sheet || (await (await fetch(`${ROOT}app/fonts/fonts.css`)).text()).replace(/url\("/g, `url("${ROOT}app/fonts/`).split('\n');
   return sheet.filter(l => names.some(n => l.includes(`font-family:${n}`))).join('\n');
 }
 
@@ -102,9 +104,9 @@ export class Chapter {
     return c;
   }
 
-  makeFrame() {
+  makeFrame(own) {
     const f = document.createElement('iframe');
-    f.setAttribute('sandbox', 'allow-same-origin'); // no scripts: a book is something to read, not to run
+    f.setAttribute('sandbox', own ? 'allow-same-origin' : native.frame); // no scripts: a book is something to read, not to run
     f.setAttribute('tabindex', '-1');
     f.setAttribute('aria-hidden', 'true');
     f.style.cssText = `position:absolute;left:0;top:0;border:0;width:${this.layout.cw}px;height:${this.layout.ch}px`;
@@ -145,7 +147,7 @@ export class Chapter {
     t = t.replace(/^\s*<\?xml[^>]*\?>/, '').replace(/<(?!area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr|path|rect|circle|line|image|use|polygon|polyline|ellipse|stop)([a-z][\w:]*)((?:\s[^<>]*?)?)\/>/gi, '<$1$2></$1>');
     const base = `<base href="${new URL(url, location.href).href}">`;
     t = /<head[^>]*>/i.test(t) ? t.replace(/<head[^>]*>/i, m => m + base) : base + t;
-    const f = this.makeFrame();
+    const f = this.makeFrame(true);
     f.srcdoc = t;
     this.host.append(f);
     await loaded(f);

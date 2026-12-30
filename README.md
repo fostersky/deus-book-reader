@@ -1,6 +1,7 @@
 # Deus Book Reader
 
-An EPUB and PDF reader for the AYN Thor. Two facing pages, a real page turn, either screen, and a voice that reads to you.
+An EPUB and PDF reader for the AYN Thor, for iPhones and iPads, and for computers. Two facing pages, a real page turn, and a
+voice that reads to you.
 
 ![A book open on the top screen; its cover, page, reading time and chapter on the bottom screen](docs/preview.jpg)
 
@@ -27,7 +28,25 @@ An EPUB and PDF reader for the AYN Thor. Two facing pages, a real page turn, eit
 
 ![Settings: a photo as the cover of a book, and the pages with a chosen number of words](docs/settings.jpg)
 
-To install it, download the APK from [Releases](../../releases) on the Thor and open it. It needs Android 8 or later.
+![Deus on a computer and on a phone](docs/everywhere.jpg)
+
+## Getting it
+
+- **AYN Thor**, or anything else with Android 8 or later: download the APK from [Releases](../../releases) and open it.
+- **iPhone and iPad**, with iOS 16.4 or later: open <https://fostersky.github.io/deus-book-reader/> in Safari, tap Share, then
+  Add to Home Screen, and open Deus from its icon. After that it works without internet.
+- **Windows 10 or later:** download the installer from [Releases](../../releases) and open it. It isn't signed by a company
+  Windows knows, so Windows may warn; choose More info, then Run anyway.
+- **Mac with an Apple chip**, macOS 13 or later: download the zip from [Releases](../../releases), open it, and drag Deus into
+  Applications. macOS blocks it the first time, because it isn't from a registered developer. Go to System Settings,
+  Privacy & Security, scroll down and press Open Anyway.
+- **Any other computer:** open the address above in Chrome, Edge or Safari.
+
+Each device keeps its own books, places and notes. Nothing is sent anywhere.
+
+What differs from the Thor: there is no second screen. An iPhone reads with a voice of its own, because the AI voice takes more
+memory than a web page may use there; on a computer the AI voice is the same as on the Thor. In a browser, and so on an
+iPhone, a free book takes two steps, because a web page isn't allowed to fetch it by itself.
 
 ## Where things are
 
@@ -35,6 +54,8 @@ To install it, download the APK from [Releases](../../releases) on the Thor and 
 | --- | --- |
 | `android/` | The Android side: one activity, the window on the bottom screen, the book storage, the voice, the downloads, and the class that serves files to the page. |
 | `web/` | The app itself: shelf, reader, page-turn drawing, EPUB and PDF engines, listening, free library, fonts. |
+| `alone/` | What takes Android's place on phones and computers: the storage, the voices, and the pages inside the books. |
+| `desk/` | The program for Windows and Mac around it, and the installer for Windows. |
 | `voice/` | Fetches the voice and its engine, and makes the files that say how words are pronounced. |
 | `free/` | Makes the list of free books that comes with the app. |
 | `guide/` | Source of the "Start Here" book that appears on first launch. |
@@ -74,6 +95,14 @@ How it fits together:
 - `web/js/notes.js` is highlighting and notes: choosing words with a finger, the ink that is painted onto the pages, and
   the lists. They are kept in `notes.json` beside each book, by their place in the text, so they move with it.
 - `Reading.java` keeps the voice going with the screen off, for those who choose that. Otherwise it pauses.
+- `alone/` lets the same `web/` run without Android. `alone.js` offers the page everything that `MainActivity.java` offers it on the Thor,
+  `store.js` keeps the books in the browser's own database, and `sw.js`, a service worker, hands out what is inside them and
+  makes the app open without a connection. `speech.js` runs the voice with WebAssembly, `live.js` speaks with a voice of the
+  device. `around.js` adds the mouse's wheel, dropped files, and the page about the Home Screen.
+- Nothing inside a book may run a script, in any edition. On the Thor and in Chrome the frame it is laid out in forbids it. Safari
+  doesn't ask the service worker for pages in such a frame, so there the pages forbid it themselves (`answer.js`).
+- `desk/main.mjs` is a window (Electron) around the same pages. It runs the voice in a process of its own (`voice.mjs`), without a
+  browser in between, and falls back to WebAssembly when a computer can't do that. It lets the page fetch free books.
 - `web/js/clock.js` counts reading time. The total is saved with the book's place, in its `state.json`.
 
 ## Building
@@ -92,6 +121,17 @@ The signed app is written to `out/DeusBookReader.apk`. For an update, raise `ver
 `android/AndroidManifest.xml` first.
 
 The code is converted with `dx`, so the Java must stay at version 8 without lambdas.
+
+### Phones and computers
+
+    npm install
+    node dev/site.mjs                 # the website, into out/site
+    node dev/desk.mjs win mac         # the programs, into out/desk
+
+The website is plain files and can lie in any folder of any web server that offers https. The voice's network is put in when
+`voice/get.sh` has fetched it. For the programs you need `makensis` (the package `nsis`) and, for the Mac,
+[rcodesign](https://github.com/indygreg/apple-platform-rs), all on Linux. `python3 guide/build.py` writes the three guides, and
+`node art/alone.mjs` draws the icons.
 
 ### The signing key
 
@@ -145,8 +185,16 @@ yet fetched a book from the real Project Gutenberg, only from the stand-in; book
 and are read out as they should. How fast the voice is on a Thor is an estimate: about half a second of work for every
 second of speech.
 
+For phones and computers, build the website, start `node dev/web.mjs`, and run `dev/shelf.mjs` (what stays, offline, audiobooks,
+photos, free books), `dev/live.mjs` (a device's own voice, played by a stand-in), `dev/mouse.mjs` (mouse and keys) and
+`dev/renew.mjs` (a new version takes over). `dev/window.mjs` opens the program itself. They were run in Chromium, at the size of a
+phone and of a computer; the pages were also looked at in WebKitGTK, which shares Safari's engine. The program was run on Linux only.
+Not checked: a real iPhone, a real Mac, Windows, and with them the installer and the voices those devices bring along.
+
 ## Versions
 
+- **1.5 for iPhone, iPad, Windows and Mac** The same app without Android: as a web app for the Home Screen, and as a program for
+  computers.
 - **1.5** Books can be put in any order by dragging them, or sorted by title, author or what was read last. A button
   skips to chapter one of a book that has just been opened. The voice no longer reads the numbers of Bible verses.
 - **1.4** Highlights and notes, for EPUB and PDF, with a list of all of them on the main page. While a book is read aloud,
@@ -169,6 +217,8 @@ second of speech.
 pdf.js (Apache 2.0), Hyphen (MIT), and the typefaces IM Fell Double Pica, EB Garamond, Alegreya, Alegreya Sans,
 Literata and Atkinson Hyperlegible. Their licenses sit beside them in `web/vendor` and `web/fonts`. `npm run vendor`
 copies them there again from the packages in `package.json`.
+
+The programs for computers are built with Electron (MIT), which brings Chromium along; the licenses are in the program's folder.
 
 The voice is Kokoro-82M (Apache 2.0) and runs on ONNX Runtime (MIT). Pronunciations come from the dictionaries of misaki
 (Apache 2.0), and the tagger learned from spaCy's English model (MIT). `web/voice` holds their licenses and a list of what was

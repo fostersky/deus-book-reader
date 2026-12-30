@@ -3,13 +3,14 @@ import { paperSheet } from './paper.js';
 import { pagesOf } from './util.js';
 import { PdfText } from './pdftext.js';
 import { scripture } from './verses.js';
+import { ROOT, bookURL } from './where.js';
 
 let lib = null;
 /** The PDF engine, loaded the first time a PDF is opened. Its heavy work happens off the main thread. */
 export function engine() {
   if (!lib) lib = (async () => {
     const pdf = await import('../vendor/pdfjs/pdf.min.mjs');
-    const path = '/app/vendor/pdfjs/pdf.worker.min.mjs';
+    const path = `${ROOT}app/vendor/pdfjs/pdf.worker.min.mjs`;
     pdf.GlobalWorkerOptions.workerSrc = path; // used if the line below is refused
     try {
       const code = await (await fetch(path)).blob();
@@ -23,7 +24,7 @@ export function engine() {
 export async function loadPdf(id, size, password, onPassword) {
   const pdf = await engine();
   const chunk = 1 << 18;
-  const get = async (a, b) => new Uint8Array(await (await fetch(`/book/${id}/raw?off=${a}&len=${b - a}`)).arrayBuffer());
+  const get = async (a, b) => new Uint8Array(await (await fetch(bookURL(id, `raw?off=${a}&len=${b - a}`))).arrayBuffer());
   const first = await get(0, Math.min(size, chunk));
   class Reader extends pdf.PDFDataRangeTransport {
     requestDataRange(a, b) { get(a, b).then(d => this.onDataRange(a, d)).catch(() => {}); }
@@ -31,7 +32,7 @@ export async function loadPdf(id, size, password, onPassword) {
   const task = pdf.getDocument({
     range: new Reader(size, first), rangeChunkSize: chunk, disableAutoFetch: true, disableStream: true,
     password, isEvalSupported: false, enableXfa: false, useWorkerFetch: false,
-    cMapUrl: '/app/vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/app/vendor/pdfjs/standard_fonts/',
+    cMapUrl: `${ROOT}app/vendor/pdfjs/cmaps/`, cMapPacked: true, standardFontDataUrl: `${ROOT}app/vendor/pdfjs/standard_fonts/`,
     verbosity: 0, maxImageSize: 1 << 27, canvasMaxAreaInBytes: 1 << 28,
   });
   if (onPassword) task.onPassword = (again, why) => onPassword(again, why === pdf.PasswordResponses.INCORRECT_PASSWORD);

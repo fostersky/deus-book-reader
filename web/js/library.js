@@ -4,6 +4,8 @@ import { label, icon, ask, toast } from './ui.js';
 import { prepare } from './prepare.js';
 import { spent } from './clock.js';
 import { Arrange, sorted } from './arrange.js';
+import { TALK } from './words.js';
+import { bookURL } from './where.js';
 
 const why = {
   kindle: 'It\u2019s a Kindle file. Deus reads EPUB and PDF.',
@@ -12,7 +14,7 @@ const why = {
   empty: 'The file is empty.',
   nospace: 'There isn\u2019t enough free storage.',
   drm: 'It\u2019s copy-protected, so only the store\u2019s own app can open it.',
-  denied: 'Android wouldn\u2019t let Deus read it. Move it to Downloads and try again.',
+  denied: TALK.denied,
 };
 /** "Page 57 of 312, 3 h 12 min read", as much of it as is known */
 const record = (s, short) => {
@@ -51,7 +53,7 @@ export class Library {
     if (i < 0 || !now) return;
     const b = this.books[i];
     b.cover = now.cover; b.photo = now.photo;
-    for (const at of [this.vols[i], this.grid.children[i]]) $('img', at).src = `/book/${id}/cover?v=${b.cover}`;
+    for (const at of [this.vols[i], this.grid.children[i]]) $('img', at).src = bookURL(id, `cover?v=${b.cover}`);
     if (this.onchange) this.onchange();
   }
 
@@ -65,7 +67,7 @@ export class Library {
 
   render() {
     this.vols = this.books.map((b, i) => {
-      const img = el('img', { src: `/book/${b.id}/cover?v=${b.cover}`, alt: '', draggable: false, decoding: 'async', loading: 'lazy' });
+      const img = el('img', { src: bookURL(b.id, `cover?v=${b.cover}`), alt: '', draggable: false, decoding: 'async', loading: 'lazy' });
       const v = el('div.vol', { role: 'option', 'aria-label': b.meta.title }, el('div.block'), el('div.face', {}, img));
       img.addEventListener('load', () => { b.ratio = clamp(img.naturalWidth / img.naturalHeight, 0.5, 1.5); this.layout(); });
       v.dataset.i = i;
@@ -74,7 +76,7 @@ export class Library {
     this.shelf.replaceChildren(el('div.pool'), ...this.vols);
     this.grid.replaceChildren(...this.books.map(b => {
       const c = el('button.card', { onclick: () => this.open(b), onfocus: () => { this.at = this.books.indexOf(b); } },
-        el('div', { style: 'width:100%' }, el('div.pic', {}, el('img', { src: `/book/${b.id}/cover?v=${b.cover}`, alt: '', loading: 'lazy', draggable: false })),
+        el('div', { style: 'width:100%' }, el('div.pic', {}, el('img', { src: bookURL(b.id, `cover?v=${b.cover}`), alt: '', loading: 'lazy', draggable: false })),
           el('div.name', {}, b.meta.title), b.state.progress > 0 ? [el('div.record', {}, record(b.state, true)), this.thread(b)] : ''));
       c.book = b;
       return c;

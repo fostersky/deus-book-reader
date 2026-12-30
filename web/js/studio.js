@@ -11,9 +11,11 @@ import { forShape, roomFor } from './reader.js';
 import { EpubBook } from './epubbook.js';
 import { PdfBook } from './pdfbook.js';
 import { Epub } from './epub.js';
+import { TALK } from './words.js';
+import { bookURL } from './where.js';
 
 const why = {
-  denied: 'Android wouldn\u2019t let Deus read that picture. Save it to this device and try again.',
+  denied: TALK.deniedPhoto,
   damaged: 'Deus couldn\u2019t read that picture. Try another one.',
   big: 'That picture is too large to open. Try a smaller one.',
   nospace: 'There isn\u2019t enough free storage for the picture.',
@@ -117,7 +119,7 @@ export class Studio {
   /** Whatever a cover can be made from. */
   async picturesOf(rec) {
     const { id, meta } = rec;
-    const [own, photo] = await Promise.all([ownPicture(rec).catch(() => null), rec.photo ? picture(`/book/${id}/photo?v=${rec.photo}`).catch(() => null) : null, lettersReady(`${meta.title}${meta.author || ''}`.toUpperCase())]);
+    const [own, photo] = await Promise.all([ownPicture(rec).catch(() => null), rec.photo ? picture(bookURL(id, `photo?v=${rec.photo}`)).catch(() => null) : null, lettersReady(`${meta.title}${meta.author || ''}`.toUpperCase())]);
     return { own, photo };
   }
 

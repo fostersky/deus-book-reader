@@ -1,4 +1,6 @@
 // The Android side, seen from the page. In a desktop browser the same calls go to the test server.
+import { ROOT } from './where.js';
+
 const N = window.DeusNative || null;
 
 function dev(method, query = {}, body) {
@@ -55,6 +57,8 @@ export const native = {
     if (N) N.sayPlain(job.id, job.lang, job.speed, job.text); else devPost('plain', { id: job.id, speed: job.speed }, job.text, job.id);
     return r;
   },
+  /** The sound of a passage that has been said, once. */
+  sound: id => N && N.sound ? N.sound(id) : fetch(`${ROOT}voice/${id}`).then(r => r.arrayBuffer()),
   /** Lets go of everything that is still waiting to be said. */
   hush: () => { for (const [id, go] of [...waiting]) { waiting.delete(id); go({ ok: false, reason: 'hushed' }); } if (N) N.hush(); else dev('hush'); },
   /** Lets a book be read on with the screen off, as long as there is a title. */
@@ -72,6 +76,22 @@ export const native = {
   /** Lets audio files be chosen for a book. News of them comes in "audio" events. */
   pickAudio: id => N ? N.pickAudio(id) : document.dispatchEvent(new CustomEvent('dev-audio', { detail: id })),
   removeAudio: (id, n) => N ? N.removeAudio(id, n) : dev('removeAudio', { id, n }),
+  /**
+   * How the frame that a page of a book is laid out in is shut off. Nothing in it may run a script. Safari asks for the
+   * pages behind the service worker's back if it is told so here, so there the pages say it themselves; see alone/answer.js.
+   */
+  frame: (N && N.frame) || 'allow-same-origin',
+  /** Letters grow with the screen up to this height, in CSS pixels; on a computer they would become a poster otherwise. */
+  tallest: (N && N.tallest) || Infinity,
+  /** A computer, where a window that is out of sight goes on with what it is doing. */
+  seated: !!(N && N.seated),
+  /** Where Deus's own voices are: 'here', 'away' when they have to be fetched first, or 'no' when this device can't run them. */
+  get voices() { return (N && N.voices) || 'here'; },
+  fetchVoices: news => N.fetchVoices(news),
+  /** The device's own voice, where it speaks for itself and hands no sound over; see alone/live.js. */
+  liveVoice: (lang, id) => N && N.liveVoice ? N.liveVoice(lang, id) : null,
+  /** The device's voices to choose from, where Deus's own can't be had: [{id, name, who}] */
+  deviceVoices: lang => N && N.deviceVoices ? N.deviceVoices(lang) : [],
   ready: () => N && N.ready(),
   on(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
 };

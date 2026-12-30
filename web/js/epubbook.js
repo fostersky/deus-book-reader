@@ -5,6 +5,7 @@ import { paperSheet, frontBoard, endpaper, coverColours, CLOTHS } from './paper.
 import { jacketOf } from './jacket.js';
 import { scripture } from './verses.js';
 import { clamp, countWords, idle, pagesOf } from './util.js';
+import { bookURL } from './where.js';
 
 const SIZES = [0.72, 0.8, 0.9, 1, 1.1, 1.22, 1.36, 1.52, 1.72, 2, 2.4];
 const SMALL = 0.6, LARGE = 2.6;
@@ -45,7 +46,7 @@ export class EpubBook {
     this.fixed = this.epub.fixed ? await this.fixedSize() : null;
     this.body = this.fixed ? { em: 16, lead: 1.4 } : await this.readBody();
     this.em = this.body.em; this.lead = this.body.lead;
-    const worn = this.jacket.kind === 'photo' ? `/book/${this.rec.id}/cover?v=${this.rec.cover}` : this.jacket.kind === 'own' && this.epub.cover ? this.epub.url(this.epub.cover) : '';
+    const worn = this.jacket.kind === 'photo' ? bookURL(this.rec.id, `cover?v=${this.rec.cover}`) : this.jacket.kind === 'own' && this.epub.cover ? this.epub.url(this.epub.cover) : '';
     if (worn) {
       const im = new Image();
       im.src = worn;

@@ -5,14 +5,16 @@ import { toast, hush, ask } from './ui.js';
 import { opt } from './pagelook.js';
 import { settings } from './settings.js';
 import { chaptersOf } from './chapters.js';
+import { TALK } from './words.js';
+import { bookURL } from './where.js';
 
 /** 75 → "1:15", 3675 → "1:01:15" */
 export const clockTime = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, '0'); return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`; };
-const url = (rec, f) => `/book/${rec.id}/audio/${f.n}`;
+const url = (rec, f) => bookURL(rec.id, `audio/${f.n}`);
 const bare = name => name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/_/g, ' ').trim() || name;
 const order = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const inOrder = files => [...files].sort((a, b) => order.compare(a.name, b.name));
-const why = { nospace: 'There isn\u2019t enough free storage.', denied: 'Android wouldn\u2019t let Deus read it.', damaged: 'It couldn\u2019t be copied.', empty: 'The file is empty.', format: 'It\u2019s copy-protected, or not a kind of sound file this device can play.' };
+const why = { nospace: 'There isn\u2019t enough free storage.', denied: TALK.deniedAudio, damaged: 'It couldn\u2019t be copied.', empty: 'The file is empty.', format: 'It\u2019s copy-protected, or not a kind of sound file this device can play.' };
 
 /** How long a sound file is, or null if it can't be played. */
 function lengthOf(src) {
@@ -170,7 +172,7 @@ export class Tape {
         again();
       },
     }, 'Remove'))));
-    out.push(el('div.opt', {}, el('p.note', {}, 'With an audiobook of your own, words don\u2019t light up: the file doesn\u2019t say which word is being read. The AI voice does.')));
+    out.push(el('div.opt', {}, el('p.note', {}, `With an audiobook of your own, words don\u2019t light up: the file doesn\u2019t say which word is being read. ${TALK.reads === 'AI voice' ? 'The AI voice' : TALK.reads} does.`)));
     return out;
   }
 }

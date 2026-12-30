@@ -4,6 +4,7 @@ import { native } from './native.js';
 import { icon, ask, step, press } from './ui.js';
 import * as panels from './panels.js';
 import { settings, change } from './settings.js';
+import { bookURL } from './where.js';
 
 const NAMES = ['Yellow', 'Green', 'Blue', 'Pink'];
 const DOTS = ['#f0c14b', '#8cc46a', '#6fb0e6', '#e88aa0'];
@@ -118,7 +119,7 @@ export class Notes {
     if (!this.sel || !this.rects) return;
     const seen = this.rects.map(r => { const side = cur.right && cur.right.k === 'page' && book.keyOf(cur.right) === book.keyOf(r.ref) ? 1 : cur.left && cur.left.k === 'page' && book.keyOf(cur.left) === book.keyOf(r.ref) ? 0 : -1; if (side < 0) return null; const x = r.x + (r.inset ? book.insetOf(side) : 0), a = reader.clientOf(side, x, r.y), z = reader.clientOf(side, x + r.w, r.y + r.h); return { l: a.x, t: a.y, r: z.x, b: z.y }; }).filter(Boolean);
     if (!seen.length) return;
-    const first = seen[0], last = seen[seen.length - 1], top = Math.min(...seen.map(s => s.t)), low = Math.max(...seen.map(s => s.b)), W = innerWidth, H = innerHeight, bw = this.bar.offsetWidth, bh = this.bar.offsetHeight;
+    const first = seen[0], last = seen[seen.length - 1], top = Math.min(...seen.map(s => s.t)), low = Math.max(...seen.map(s => s.b)), W = reader.W / (reader.dpr || 1), H = reader.H / (reader.dpr || 1), bw = this.bar.offsetWidth, bh = this.bar.offsetHeight;
     this.ends[0].style.transform = `translate(${first.l}px, ${first.b}px)`;
     this.ends[1].style.transform = `translate(${last.r}px, ${last.b}px)`;
     for (const h of this.ends) h.hidden = false;
@@ -273,7 +274,7 @@ export class Album {
     const late = b => Math.max(...b.notes.map(n => n.t || 0)), books = this.lib.books.filter(b => b.notes && b.notes.length).sort((a, b) => late(b) - late(a)), all = books.reduce((n, b) => n + b.notes.length, 0);
     $('#a-count').textContent = all ? `${count(all)} in ${books.length} book${books.length === 1 ? '' : 's'}` : '';
     this.list.replaceChildren(...(all ? books.map(b => el('section', {},
-      el('header', {}, el('div.pic', {}, el('img', { src: `/book/${b.id}/cover?v=${b.cover}`, alt: '', loading: 'lazy', draggable: false })), el('div.what', {}, el('b', {}, b.meta.title), el('small', {}, [b.meta.author, count(b.notes.length)].filter(Boolean).join(', ')))),
+      el('header', {}, el('div.pic', {}, el('img', { src: bookURL(b.id, `cover?v=${b.cover}`), alt: '', loading: 'lazy', draggable: false })), el('div.what', {}, el('b', {}, b.meta.title), el('small', {}, [b.meta.author, count(b.notes.length)].filter(Boolean).join(', ')))),
       b.notes.map(n => row(n, b, () => { this.close(); this.go(b, n); }))))
       : [el('p.note', {}, 'Nothing marked yet. While you read, hold a finger on a word and drag to the last one you want. Then pick a color or write a note. Everything you mark is listed here, book by book.')]));
     this.root.hidden = false;

@@ -38,7 +38,7 @@ function family(pkg, name, faces, { subsets = null, adjust = '' } = {}) {
       // the space belongs to the Latin file only, or every line would be stitched from two fonts
       if (sub !== 'latin') range = range.split(',').map(x => x.trim()).filter(x => !/^U\+(0|D|20|A0)$/i.test(x)).join(',');
       fs.copyFileSync(`${F}/${pkg}/files/${file}`, out(`fonts/${file}`));
-      css += `@font-face{font-family:"${name}";font-style:${s};font-weight:${w};font-display:block;${adjust}src:url("/app/fonts/${file}") format("woff2");${range ? `unicode-range:${range};` : ''}}\n`;
+      css += `@font-face{font-family:"${name}";font-style:${s};font-weight:${w};font-display:block;${adjust}src:url("${file}") format("woff2");${range ? `unicode-range:${range};` : ''}}\n`;
     }
   }
   fs.copyFileSync(`${F}/${pkg}/LICENSE`, out(`fonts/LICENSE-${pkg}.txt`));

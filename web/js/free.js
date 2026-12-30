@@ -3,6 +3,7 @@ import { $, el } from './util.js';
 import { native } from './native.js';
 import { icon, ask, toast, step, press } from './ui.js';
 import { Catalog, SHELVES, LANGUAGES } from './catalog.js';
+import { ROOT } from './where.js';
 
 const PAGE = 40; // rows added at a time
 const AT_ONCE = 3; // covers on their way at the same time
@@ -34,7 +35,7 @@ class Covers {
       const done = good => { if (!good) pic.remove(); this.now--; this.go(); };
       pic.onload = () => done(true);
       pic.onerror = () => done(false);
-      pic.src = `/free/cover/${id}`;
+      pic.src = `${ROOT}free/cover/${id}`;
     }
   }
   /** Those that haven't been asked for are not wanted any more. */
@@ -112,13 +113,18 @@ export class Free {
     const meant = words && this.found.length < 5 ? this.catalog.meant(words, this.lang) : '';
     if (meant) { const had = new Set(this.found); this.found.push(...this.catalog.find({ words: meant, lang: this.lang }).filter(i => !had.has(i))); }
     this.at = 0;
-    this.owned = new Map(this.lib.books.map(b => [(/^pg(\d+)\.epub$/.exec(b.info.name) || [])[1], b.id]));
+    this.count();
     this.list.scrollTop = 0;
     this.covers.clear();
     this.list.replaceChildren();
     if (!this.found.length) this.list.append(el('p.note', {}, words ? `Nothing in ${LANGUAGES[this.lang]} called \u201c${words}\u201d. Only free books are here, nearly all of them older than ninety-five years.` : `No ${LANGUAGES[this.lang]} books on this shelf.`));
     this.more();
   }
+
+  /** Which of them are on the shelf. One that was downloaded by hand can be told by its name. */
+  count() { this.owned = new Map(this.lib.books.map(b => [(/^pg(\d+)(-(images|noimages|h)(-\d+|-new)?)?( ?\(\d+\)|-\d+)?\.epub$/.exec(b.info.name) || [])[1], b.id]));
+  }
+  recount() { if (!this.owned) return; const had = this.owned; this.count(); for (const id of this.owned.keys()) if (id && !had.has(id)) this.refresh(id); }
 
   more() {
     if (!this.found) return;
@@ -166,6 +172,7 @@ export class Free {
   async news(ev) {
     const { id } = ev;
     if (ev.stage === 'progress') { if (this.coming.has(id)) { this.coming.set(id, ev.part); this.refresh(id); } return; }
+    if (ev.stage === 'aside') { this.coming.delete(id); this.refresh(id); return; } // it will come in like any other file
     const title = (this.titles && this.titles.get(id)) || 'The book';
     if (ev.stage === 'failed') {
       this.coming.delete(id); this.refresh(id);

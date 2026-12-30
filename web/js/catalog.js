@@ -1,3 +1,4 @@
+import { ROOT } from './where.js';
 // The free library's list: some seventy thousand books of Project Gutenberg, the best known first.
 
 const cat = re => shelf => re.test(shelf);
@@ -56,7 +57,7 @@ export class Catalog {
   /** Reads the list that comes with the app. It takes a moment, so it is only done once. */
   static load() {
     kept = kept || (async () => {
-      const r = await fetch('/app/free/list.gz');
+      const r = await fetch(`${ROOT}app/free/list.gz`);
       if (!r.ok) throw new Error('no list');
       return new Catalog(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text());
     })().catch(e => { kept = null; throw e; });
