@@ -25,6 +25,7 @@ if (!HELD) {
 if (window.launchQueue) launchQueue.setConsumer(async p => { const files = await Promise.all((p.files || []).map(h => h.getFile())); if (files.length) home.bring(files, files.length === 1); });
 if (desk) {
   desk.onFiles(list => home.bring(list.map(f => new File([f.data], f.name)), list.length === 1));
+  desk.onPress(act => window.deus.on({ type: 'media', act }));
   desk.onClosing(async () => { document.dispatchEvent(new Event('deus-closing')); await home.line; });
 }
 

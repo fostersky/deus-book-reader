@@ -14,7 +14,7 @@ import { Notes, Album } from './notes.js';
 import { spent } from './clock.js';
 import { Skip } from './begin.js';
 
-const OLD_GUIDES = ['21962e0f88cdf00e', '9be871195e435050', '76a6150e7ca866a4', '287d61a456f91655', '654f332d6a81d926']; // "Start Here" as it came with versions 1.0 to 1.4
+const OLD_GUIDES = ['21962e0f88cdf00e', '9be871195e435050', '76a6150e7ca866a4', '287d61a456f91655', '654f332d6a81d926', '47fb3e388f3ce81d', 'c5c819fd32fa8a02', '3fe1f74d76bb23d2']; // "Start Here" as it came with versions 1.0 to 1.5
 const body = document.body, view = $('#reader');
 const lib = new Library($('#library'), open, b => studio.open(b.id, 'book'));
 const reader = new Reader(view, {
@@ -384,11 +384,11 @@ addEventListener('pagehide', () => reader.saveNow());
   // The very first time, leave one short book that explains the rest. After an update, a copy that is still
   // on the shelf makes way for the new edition.
   const seeded = safeJSON(native.loadShared('seeded'), null);
-  if (!seeded || seeded.v < 6) {
+  if (!seeded || seeded.v < 7) {
     const kept = seeded ? native.list().filter(b => OLD_GUIDES.includes(b.id)) : [];
     for (const b of kept) native.remove(b.id);
     if (kept.length || !seeded) native.addBundled('guide.epub');
-    native.saveShared('seeded', { v: 6 });
+    native.saveShared('seeded', { v: 7 });
   }
   const left = lib.unprepared();
   if (left.length) { await lib.take(left); hush(); }

@@ -61,7 +61,7 @@ export const native = {
   sound: id => N && N.sound ? N.sound(id) : fetch(`${ROOT}voice/${id}`).then(r => r.arrayBuffer()),
   /** Lets go of everything that is still waiting to be said. */
   hush: () => { for (const [id, go] of [...waiting]) { waiting.delete(id); go({ ok: false, reason: 'hushed' }); } if (N) N.hush(); else dev('hush'); },
-  /** Lets a book be read on with the screen off, as long as there is a title. */
+  /** Lets a book be read on with the screen off or Deus closed, as long as there is a title. */
   playing: (title, by, going) => N && N.playing(title, by, going),
   /** Gets the built-in voice ready before it is needed. */
   warm: () => N && N.warm(),
@@ -85,6 +85,8 @@ export const native = {
   tallest: (N && N.tallest) || Infinity,
   /** A computer, where a window that is out of sight goes on with what it is doing. */
   seated: !!(N && N.seated),
+  /** An iPhone, where a sound file must not come to its end; see tape.js. */
+  unending: !!(N && N.unending),
   /** Where Deus's own voices are: 'here', 'away' when they have to be fetched first, or 'no' when this device can't run them. */
   get voices() { return (N && N.voices) || 'here'; },
   fetchVoices: news => N.fetchVoices(news),

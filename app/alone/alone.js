@@ -6,7 +6,7 @@ import { Zip } from './zip.js';
 import { Sha1 } from './sha1.js';
 import { Speech, deviceVoices } from './speech.js';
 import { LiveVoice } from './live.js';
-import { talkFor, DEVICE, HELD, WEBKIT } from './device.js';
+import { talkFor, APPLE, DEVICE, HELD, WEBKIT } from './device.js';
 
 const tell = ev => window.deus.on(ev);
 const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
@@ -241,6 +241,9 @@ export class Alone {
 
   /** What is being listened to, for the buttons on headphones and the lock screen. */
   playing(title, by, going) {
+    if (window.DeusDesk) window.DeusDesk.playing(title, going);
+    // an iPhone then takes it for music: it plays on with Deus out of sight, and with the ringer switched off
+    try { if (navigator.audioSession) navigator.audioSession.type = title ? 'playback' : 'auto'; } catch { /* then it goes by what it hears */ }
     const m = navigator.mediaSession;
     if (!m) return;
     try {
@@ -273,6 +276,7 @@ export class Alone {
 
   get device() { return DEVICE; }
   get seated() { return !HELD; }
+  get unending() { return APPLE; }
   get tallest() { return 620; }
   get frame() { return WEBKIT ? 'allow-same-origin allow-scripts' : 'allow-same-origin'; }
 }
