@@ -156,7 +156,7 @@ else {
   app.whenReady().then(() => {
     const ses = session.defaultSession, voice = new Voice(path.join(HERE, 'voice.mjs'), path.join(SITE, 'voices'));
     protocol.handle('deus', serve);
-    ses.setSpellCheckerEnabled(false);
+    ses.setSpellCheckerLanguages([]); ses.setSpellCheckerEnabled(false); // it isn't needed, and would fetch its dictionaries
     ses.setPermissionRequestHandler((c, what, answer) => answer(MAY.has(what)));
     ses.setPermissionCheckHandler((c, what) => MAY.has(what));
     // Project Gutenberg's books are free to take; only web pages are kept from reading them without its leave
