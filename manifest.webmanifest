@@ -1,0 +1,48 @@
+{
+ "name": "Deus Book Reader",
+ "short_name": "Deus",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#000000",
+ "theme_color": "#000000",
+ "categories": [
+  "books"
+ ],
+ "description": "Read EPUB and PDF books on paper that turns.",
+ "icons": [
+  {
+   "src": "app/alone/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "app/alone/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "app/alone/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "file_handlers": [
+  {
+   "action": "./",
+   "accept": {
+    "application/epub+zip": [
+     ".epub"
+    ],
+    "application/pdf": [
+     ".pdf"
+    ]
+   }
+  }
+ ],
+ "launch_handler": {
+  "client_mode": "focus-existing"
+ }
+}

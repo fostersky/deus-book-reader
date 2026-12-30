@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://www.gutenberg.org; connect-src 'self' blob: data: https://www.gutenberg.org; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; form-action 'none'">
+<title>Deus Book Reader</title>
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Read EPUB and PDF books on paper that turns. Your books stay on your own device.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="app/alone/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="app/alone/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Deus">
+<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="app/alone/launch/320x568-2.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="app/alone/launch/375x667-2.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/375x812-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/390x844-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/393x852-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/402x874-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/414x736-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="app/alone/launch/414x896-2.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/414x896-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/420x912-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/428x926-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/430x932-3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="app/alone/launch/440x956-3.png">
+<link rel="stylesheet" href="app/fonts/fonts.css">
+<link rel="stylesheet" href="app/style.css">
+<link rel="stylesheet" href="app/alone/alone.css">
+</head>
+<body>
+<main id="library">
+  <div class="beam" aria-hidden="true"><i></i></div>
+  <header class="top">
+    <h1 class="mark"><span class="deus">DEUS</span><span class="sub">Book Reader</span></h1>
+    <nav class="tools">
+      <button id="lib-free" class="quiet"></button>
+      <button id="lib-notes" class="quiet"></button>
+      <button id="lib-set" class="quiet"></button>
+      <button id="lib-swap" class="quiet"></button>
+      <button id="lib-view" class="quiet"></button>
+      <button id="lib-add" class="solid"></button>
+    </nav>
+  </header>
+  <div id="shelf" tabindex="0" role="listbox" aria-label="Your books"></div>
+  <section id="plate" aria-live="polite"></section>
+  <div id="rank" role="group" aria-label="Order of your books" hidden></div>
+  <div id="grid" hidden></div>
+</main>
+
+<div id="reader" hidden>
+  <canvas id="stage"></canvas>
+  <header id="bar-top" class="bar">
+    <button id="r-back" class="quiet"></button>
+    <p id="r-title"></p>
+    <button id="r-listen" class="quiet"></button>
+    <button id="r-toc" class="quiet"></button>
+    <button id="r-notes" class="quiet"></button>
+    <button id="r-look" class="quiet"></button>
+    <button id="r-swap" class="quiet"></button>
+  </header>
+  <footer id="bar-foot" class="bar">
+    <div class="where"><span id="r-section"></span><span id="r-time"></span><span id="r-page"></span></div>
+    <input id="r-slider" type="range" min="0" max="1000" value="0" aria-label="Place in the book">
+  </footer>
+  <button id="r-return" hidden></button>
+  <button id="r-skip"></button>
+  <div id="player" role="toolbar" aria-label="Listening">
+    <button id="p-back" class="quiet"></button><button id="p-play"></button><button id="p-on" class="quiet"></button>
+    <button id="p-who" class="quiet"></button><button id="p-stop" class="quiet"></button>
+  </div>
+  <i id="pick-0" class="end" hidden></i><i id="pick-1" class="end" hidden></i>
+  <div id="pick" role="toolbar" aria-label="The chosen words" hidden></div>
+  <aside id="sheet" hidden></aside>
+</div>
+
+<section id="studio" hidden aria-label="Settings">
+  <div class="bench">
+    <div class="beam" aria-hidden="true"><i></i></div>
+    <div id="s-stand"></div>
+    <div class="who">
+      <button id="s-prev" class="quiet" aria-label="Previous book"></button>
+      <div><h2 id="s-title"></h2><p id="s-note"></p></div>
+      <button id="s-next" class="quiet" aria-label="Next book"></button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="tabs"><button id="s-book">This book</button><button id="s-pages">Pages</button><button id="s-listen">Listening</button><button id="s-close" class="quiet" aria-label="Close"></button></div>
+    <div id="s-list" class="scroll"></div>
+  </div>
+</section>
+
+<section id="free" hidden aria-label="Free library">
+  <header>
+    <button id="f-back" class="quiet" aria-label="Back to your books"></button>
+    <h2>Free library</h2>
+    <p>from Project Gutenberg</p>
+    <label><i id="f-find"></i><input id="f-words" type="text" placeholder="Title or author" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Find a title or an author"></label>
+  </header>
+  <nav id="f-shelves"></nav>
+  <div id="f-list" class="scroll"></div>
+</section>
+
+<section id="album" hidden aria-label="Annotations">
+  <header><button id="a-back" class="quiet" aria-label="Back to your books"></button><h2>Annotations</h2><p id="a-count"></p></header>
+  <div id="a-list" class="scroll"></div>
+</section>
+
+<div id="veil" hidden></div>
+<div id="dialog" hidden role="dialog" aria-modal="true"></div>
+<div id="toast" role="status" hidden></div>
+<div id="frames" aria-hidden="true"></div>
+<script type="module" src="app/alone/start.js"></script>
+</body>
+</html>
