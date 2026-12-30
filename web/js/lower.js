@@ -6,7 +6,9 @@ const N = window.DeusLower || null;
 const tab = !N && 'BroadcastChannel' in window ? new BroadcastChannel('deus') : null;
 const tell = o => { const t = JSON.stringify({ type: 'lower', ...o }); if (N) N.tell(t); else if (tab) tab.postMessage({ tell: t }); };
 
-const book = $('#book'), grid = $('#grid'), hide = $('#hide'), cover = $('#cover');
+const book = $('#book'), grid = $('#grid'), hide = $('#hide'), cover = $('#cover'), skip = $('#skip');
+skip.append(el('i', { html: icon.skip }), 'Skip to chapter one');
+skip.onclick = () => tell({ act: 'skip' });
 cover.onload = () => cover.style.setProperty('--shape', clamp(cover.naturalWidth / cover.naturalHeight, 0.4, 2).toFixed(4));
 let now = '', cards = '';
 
@@ -22,6 +24,7 @@ function showBook(s) {
   put($('#author'), s.author);
   book.classList.toggle('waiting', !s.facts);
   showListen(s.listen);
+  if (s.facts) { skip.hidden = !s.skip; book.classList.toggle('early', !!s.skip); }
   for (const k of ['page', 'time', 'chapter']) {
     const f = s.facts && s.facts[k], n = $(`#${k}`);
     if (!s.facts) continue; // still opening: leave what is there, faded out

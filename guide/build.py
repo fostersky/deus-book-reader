@@ -4,10 +4,15 @@ here = os.path.dirname(os.path.abspath(__file__))
 sections = [
  ('turning', 'Turning pages', '''
 <p class="first">Take hold of this page near its edge and draw it across. It bends as it comes, and it goes back if you let go too soon. A quick flick turns it, and so does a tap near the left or right side of the screen.</p>
-<p>On the Thor’s controls, use R1 and L1, or right and left on the D-pad or the stick. R2 goes to the next chapter. L2 goes back to where this one began, and then to the one before.</p>'''),
+<p>On the Thor’s controls, use R1 and L1, or right and left on the D-pad or the stick. R2 goes to the next chapter. L2 goes back to where this one began, and then to the one before.</p>
+<p>A book you have just opened offers to skip to chapter one, past the title page, the preface and whatever else comes first. The button is on the bottom screen. If that screen is off, or you read on it, the button shows on the page for a few seconds, and again whenever you open the menu.</p>'''),
  ('adding', 'Adding your books', '''
 <p class="first">On the shelf, choose Add books, or press X. Pick EPUB and PDF files from this device, an SD card or Google Drive. You can pick several at once.</p>
 <p>From a file manager or a browser you can also open or share a book straight to Deus. It keeps its own copy, so moving or deleting the original later does no harm.</p>'''),
+ ('order', 'Arranging your shelf', '''
+<p class="first">Choose All books on the shelf to see them side by side. Hold a finger on a book until it comes loose, drag it where you want it, and let go. The shelf and the bottom screen follow your order, and it stays that way. A new book goes in front.</p>
+<p>You can also have them by title, by author, or with the ones you read last in front. My order brings your own back.</p>
+<p>With the buttons, press Y on a book and choose Move it on the shelf. The D-pad moves it, A puts it down, and B puts everything back.</p>'''),
  ('free', 'The free library', '''
 <p class="first">Choose Free library on the shelf. It has more than 77,000 free books from Project Gutenberg, nearly all of them out of copyright. Go through its shelves, or type a title or an author, and press Add. The book comes over the internet and lands on your own shelf.</p>
 <p>Nothing else in Deus goes online. Your own books never leave this device.</p>'''),
@@ -16,6 +21,7 @@ sections = [
 <p>The buttons for it are on the bottom screen. If you keep that screen for something else, they show on the top one for a few seconds instead. Pause, and they stay.</p>
 <p>While it reads, A pauses it, and B stops it. Left and right go a sentence back or on. Up and down change the speed.</p>
 <p>Tap the voice’s name to choose another voice, or to add an audiobook of your own, in one sound file or many. With your own files the words don’t light up, because a file doesn’t say which word is being read.</p>
+<p>In a Bible the voice leaves out the little verse numbers. They stay on the page. Other numbers are read as usual.</p>
 <p>The voices are made on the device and speak English. For a book in another language Deus uses the voice from Android’s settings, if it has one.</p>'''),
  ('notes', 'Highlights and notes', '''
 <p class="first">Hold a finger on a word, and drag to the last one you want. Pick a color to highlight the words, or choose Note to write something about them. The two dots move the ends.</p>
@@ -73,11 +79,11 @@ files = {
  'OEBPS/guide.xhtml': page('Start Here', ''.join(f'<h2 id="{i}">{t}</h2>{b}' for i, t, b in sections)),
  'OEBPS/nav.xhtml': page('Contents', '<nav epub:type="toc"><ol>' + ''.join(f'<li><a href="guide.xhtml#{i}">{t}</a></li>' for i, t, _ in sections) + '</ol></nav>'),
  'OEBPS/book.opf': f'''<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">deus-start-here</dc:identifier><dc:title>Start Here</dc:title><dc:creator>Deus Book Reader</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-29T00:00:00Z</meta></metadata>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">deus-start-here</dc:identifier><dc:title>Start Here</dc:title><dc:creator>Deus Book Reader</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-30T00:00:00Z</meta></metadata>
 <manifest><item id="css" href="s.css" media-type="text/css"/><item id="t" href="title.xhtml" media-type="{X}"/><item id="g" href="guide.xhtml" media-type="{X}"/><item id="nav" href="nav.xhtml" media-type="{X}" properties="nav"/></manifest>
 <spine><itemref idref="t"/><itemref idref="g"/></spine></package>''',
 }
-stamp = (2026, 12, 29, 0, 0, 0)
+stamp = (2026, 12, 30, 0, 0, 0)
 with zipfile.ZipFile(os.path.join(here, '..', 'web', 'guide.epub'), 'w') as z:
     def put(name, data, how):
         i = zipfile.ZipInfo(name, stamp); i.compress_type = how; z.writestr(i, data)

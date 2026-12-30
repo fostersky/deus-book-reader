@@ -3,6 +3,7 @@ import { Chapter, FACES } from './chapter.js';
 import { makeTone, css, mix } from './tone.js';
 import { paperSheet, frontBoard, endpaper, coverColours, CLOTHS } from './paper.js';
 import { jacketOf } from './jacket.js';
+import { scripture } from './verses.js';
 import { clamp, countWords, idle, pagesOf } from './util.js';
 
 const SIZES = [0.72, 0.8, 0.9, 1, 1.1, 1.22, 1.36, 1.52, 1.72, 2, 2.4];
@@ -34,6 +35,11 @@ export class EpubBook {
     this.sizes = this.epub.spine.map(s => s.size);
     this.bytes = this.sizes.reduce((a, b) => a + b, 0) || 1;
     this.toc = this.epub.toc;
+    this.epub.bible = scripture(this.title, this.toc.map(t => t.label));
+    if (this.epub.bible) for (const part of [0.4, 0.6, 0.8]) { // how it sets its verse numbers, so that those in its introductions aren't taken for some
+      const s = this.epub.spine[Math.floor(this.n * part)];
+      if (s.size < 500000 && ((await this.epub.text(s.path) || '').match(/<sup\b[^>]*>\s*(<[^>]+>\s*)*\d{1,3}\s*</g) || []).length > 4) { this.epub.raised = true; break; }
+    }
     const files = new Set(); // for each file, which of its sections comes first
     for (const t of this.toc) { t.top = !files.has(t.item); files.add(t.item); }
     this.fixed = this.epub.fixed ? await this.fixedSize() : null;

@@ -2,6 +2,7 @@ import { makeTone, css } from './tone.js';
 import { paperSheet } from './paper.js';
 import { pagesOf } from './util.js';
 import { PdfText } from './pdftext.js';
+import { scripture } from './verses.js';
 
 let lib = null;
 /** The PDF engine, loaded the first time a PDF is opened. Its heavy work happens off the main thread. */
@@ -56,7 +57,7 @@ export class PdfBook {
     this.startLeft = !!st.startLeft;
     this.toc = [];
     await this.measure();
-    this.readContents().catch(() => {});
+    this.readContents().catch(() => {}).finally(() => { this.read = true; });
     return this;
   }
 
@@ -218,7 +219,7 @@ export class PdfBook {
   // ------------------------------------------------------------------ reading aloud
 
   get strips() { return this.n; }
-  get words() { return (this.pdfText = this.pdfText || new PdfText(this.doc)); }
+  get words() { return (this.pdfText = this.pdfText || new PdfText(this.doc, () => scripture(this.title, this.toc.map(t => t.label)))); }
   strip(u) { return this.words.spoken(u); }
   /** How a page of the PDF is laid onto the page on screen: x and y on screen are s times the PDF's own, moved by dx and dy. */
   async fitted(p) {

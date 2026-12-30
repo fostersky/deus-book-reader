@@ -18,6 +18,7 @@ const defaults = {
   voice: 'heart', pace: 1, glow: 'both', // who reads aloud to begin with, how fast, and what lights up meanwhile
   mark: 0, // the color used last for marking
   dark: false, // whether to go on reading with the screen off
+  sort: 'read', order: [], // how the shelf is ordered: read, title, author or mine, and for mine the books one after another
 };
 
 const whole = (base, over) => {

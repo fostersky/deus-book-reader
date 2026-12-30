@@ -1,10 +1,13 @@
 // The words of a PDF page in reading order. A PDF only says which letters stand where, so lines, words and
 // paragraphs have to be worked out from that, and running heads and page numbers left aside.
+import { hushVerses } from './verses.js';
+
 const ENDS = /[.!?:;\u2026]["'\u201d\u2019)\]]*$/;
 let pen = null;
 
 export class PdfText {
-  constructor(doc) { this.doc = doc; this.kept = new Map(); this.done = new Map(); }
+  /** @param bible tells whether this is a book with verses */
+  constructor(doc, bible = () => 0) { this.doc = doc; this.bible = bible; this.kept = new Map(); this.done = new Map(); }
 
   /** The lines on a page: {text, y, x, right, size, chars}, where chars[k] is the piece and letter behind the k-th character. */
   lines(p) {
@@ -78,6 +81,13 @@ export class PdfText {
       }
       for (let k = 0; k < text.length; k++) { block.text += text[k]; block.at.push(chars.length); chars.push(l.chars[k]); }
     });
+    // numbers smaller than the words they stand among may be those of verses
+    for (const b of blocks) {
+      const sizes = b.at.map(k => chars[k] ? chars[k][0].size : 0), most = mid(sizes.filter(Boolean));
+      b.marks = [...b.text.matchAll(/\d{1,3}(?!\d)/g)].filter(m => sizes[m.index] && sizes[m.index] < most * 0.82).map(m => [m.index, m.index + m[0].length, 2]);
+    }
+    if (hushVerses(blocks, this.bible(), this.raised) > 4) this.raised = true;
+    for (let i = blocks.length - 1; i >= 0; i--) if (!blocks[i].text) blocks.splice(i, 1);
     const end = blocks[blocks.length - 1];
     if (end && !end.head && !/[.!?\u2026]["'\u201d\u2019)\]]*$/.test(end.text)) end.open = true;
     this.done.set(p, { blocks, chars });

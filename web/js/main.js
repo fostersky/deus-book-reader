@@ -12,8 +12,9 @@ import { Listening } from './listen.js';
 import { Free } from './free.js';
 import { Notes, Album } from './notes.js';
 import { spent } from './clock.js';
+import { Skip } from './begin.js';
 
-const OLD_GUIDES = ['21962e0f88cdf00e', '9be871195e435050', '76a6150e7ca866a4', '287d61a456f91655']; // "Start Here" as it came with versions 1.0 to 1.3
+const OLD_GUIDES = ['21962e0f88cdf00e', '9be871195e435050', '76a6150e7ca866a4', '287d61a456f91655', '654f332d6a81d926']; // "Start Here" as it came with versions 1.0 to 1.4
 const body = document.body, view = $('#reader');
 const lib = new Library($('#library'), open, b => studio.open(b.id, 'book'));
 const reader = new Reader(view, {
@@ -57,7 +58,8 @@ const free = new Free(lib, {
 native.on('free', ev => free.news(ev));
 
 const listening = studio.listening = new Listening(reader, view, { onState: () => below.update() });
-const below = new Below(lib, reader, listening);
+const skip = new Skip(reader, view, () => below.update());
+const below = new Below(lib, reader, listening, skip);
 const notes = new Notes(reader, {
   pause: () => { const on = listening.state === 'on' || listening.state === 'loading'; if (on) listening.source.pause(); return on; },
   resume: () => { if (listening.state === 'paused') listening.source.toggle(); },
@@ -84,7 +86,7 @@ async function open(rec, opts) {
   try {
     const opening = reader.open(rec, opts);
     below.update();
-    if (await opening) hush();
+    if (await opening) { hush(); skip.opened(); }
   } catch (e) {
     if (reader.rec !== rec) return; // already on to something else
     console.error('open failed', e && e.message);
@@ -100,6 +102,7 @@ function leave() {
   menu(false);
   const id = reader.rec && reader.rec.id;
   listening.stop();
+  skip.forget();
   reader.close();
   body.classList.remove('reading');
   below.open = false;
@@ -163,6 +166,7 @@ function refresh() {
   const b = reader.book;
   if (!b || !reader.cur) return;
   if (laid !== reader.lay) { laid = reader.lay; notes.cancel(); listening.teller.relaid(); }
+  skip.look();
   below.update();
   if (!menuUp()) return;
   $('#r-title').textContent = b.title;
@@ -208,6 +212,7 @@ async function bottomScreen() {
 native.on('lower', ev => {
   if (ev.act === 'open') { const b = lib.get(ev.id); if (b && !isReading()) { dismiss(); studio.close(); free.close(); album.close(); lib.load(b.id); open(lib.get(b.id)); } }
   if (ev.act === 'listen' && isReading()) { if (ev.do === 'toggle') listening.toggle(); else if (ev.do === 'stop') listening.stop(); else if (ev.do === 'who') listening.sheet(); else if (ev.do === 'slower' || ev.do === 'faster') listening.pace(settings.pace + (ev.do === 'faster' ? 0.1 : -0.1)); else listening.skip(ev.do === 'back' ? -1 : 1); }
+  if (ev.act === 'skip' && isReading()) skip.go();
   if (ev.act === 'hide') {
     change({ lower: false });
     below.update();
@@ -294,6 +299,7 @@ function readerKey(name, repeat) {
 }
 
 function libraryKey(name, repeat) {
+  if (lib.arrange.carried) return lib.arrange.key(name, repeat);
   const on = document.activeElement, all = $('#library').classList.contains('all');
   if (name === 'x') return native.pick();
   if (name === 'select') return swap();
@@ -316,6 +322,7 @@ native.on('back', () => {
   if (studio.shown) { studio.key('back'); return true; }
   if (free.close() || album.close() || notes.cancel()) return true;
   if (isReading()) { if (menuUp()) menu(false); else if (listening.busy) listening.stop(); else if (reader.view.z > 1) reader.farther(); else leave(); return true; }
+  if (lib.arrange.cancel()) return true;
   if ($('#library').classList.contains('all')) { lib.showAll(false); return true; }
   return false;
 });
@@ -375,11 +382,11 @@ addEventListener('pagehide', () => reader.saveNow());
   // The very first time, leave one short book that explains the rest. After an update, a copy that is still
   // on the shelf makes way for the new edition.
   const seeded = safeJSON(native.loadShared('seeded'), null);
-  if (!seeded || seeded.v < 5) {
+  if (!seeded || seeded.v < 6) {
     const kept = seeded ? native.list().filter(b => OLD_GUIDES.includes(b.id)) : [];
     for (const b of kept) native.remove(b.id);
     if (kept.length || !seeded) native.addBundled('guide.epub');
-    native.saveShared('seeded', { v: 5 });
+    native.saveShared('seeded', { v: 6 });
   }
   const left = lib.unprepared();
   if (left.length) { await lib.take(left); hush(); }
@@ -392,4 +399,4 @@ addEventListener('pagehide', () => reader.saveNow());
   native.ready();
 })();
 
-window.app = { notes, album, free, studio, listening, lib, reader, settings, below, open, leave, menu, panels, el, safeJSON };
+window.app = { skip, notes, album, free, studio, listening, lib, reader, settings, below, open, leave, menu, panels, el, safeJSON };

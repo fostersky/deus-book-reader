@@ -25,6 +25,7 @@ export const icon = {
   pause: S('<path d="M8.6 6.4v11.2M15.4 6.4v11.2" stroke-width="3.2"/>'),
   sentenceBack: S('<path d="M17.8 7v10l-7.6-5z" fill="currentColor"/><path d="M6.4 7v10"/>'),
   sentenceOn: S('<path d="M6.2 7v10l7.6-5z" fill="currentColor"/><path d="M17.6 7v10"/>'),
+  skip: S('<path d="M3.8 12h11.4M10.6 7.2l4.8 4.8-4.8 4.8M19.8 5.8v12.4"/>'),
   back15: S('<path d="M5.4 7.6A8.2 8.2 0 1 1 3.8 12.4"/><path d="M5 3.6v4.3h4.3"/><text x="12.2" y="15.1" font-size="7.6" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">15</text>'),
   on30: S('<path d="M18.6 7.6a8.2 8.2 0 1 0 1.6 4.8"/><path d="M19 3.6v4.3h-4.3"/><text x="11.8" y="15.1" font-size="7.6" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">30</text>'),
   prev: S('<path d="M14.5 5 7.5 12l7 7"/>'),

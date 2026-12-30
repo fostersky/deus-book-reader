@@ -7,10 +7,12 @@ An EPUB and PDF reader for the AYN Thor. Two facing pages, a real page turn, eit
 - Fits either screen, with two pages side by side and a page that bends and turns under your finger.
 - While you read on top, the bottom screen shows the cover, title, author, page, reading time and chapter.
 - Keeps your page and your reading time for each book.
+- Puts your books in the order you want: drag them, or sort them by title, author or what you read last.
+- Skips to chapter one, past the title page, the preface and whatever else comes first.
 - Gives a book the cover you want: a photo of your own, or plain cloth with its name on it.
 - Sets the pages the way you like them, down to how many words are on each one, for every book or for one.
 - Reads a book aloud with an AI voice that runs on the device itself, lights up each word as it is said, and turns
-  the pages. Or plays an audiobook of your own beside the book.
+  the pages. In a Bible it leaves out the verse numbers. Or plays an audiobook of your own beside the book.
 - Highlights in four colors, notes, and one list of everything you marked in all your books.
 - Has a free library inside: more than 77,000 books from Project Gutenberg, with an Add button on each.
 - Goes online for that library only. Everything else works without internet, and nothing asks for a permission.
@@ -18,6 +20,8 @@ An EPUB and PDF reader for the AYN Thor. Two facing pages, a real page turn, eit
 ![A page being read aloud with one word lit up, and the choice of voices](docs/listening.jpg)
 
 ![Words chosen with a finger, and the list of annotations from every book](docs/annotations.jpg)
+
+![A book being dragged to another place on the shelf, and the button that skips to chapter one](docs/arranging.jpg)
 
 ![The free library: shelves of books, each with an Add button](docs/free-library.jpg)
 
@@ -62,6 +66,11 @@ How it fits together:
 - `web/js/teller.js` plays that speech, lights up the words and turns the pages. `tape.js` plays an audiobook instead, and
   `listen.js` is the player and everything that can be set about it. Books that aren't in English are read by
   Android's own voice (`Speaker.java`).
+- `web/js/verses.js` finds the numbers of Bible verses, so that the voice leaves them out. It goes by how a book marks them,
+  by whether they are raised or smaller than the words, and by whether they count up. What it isn't sure of is read.
+- `web/js/begin.js` works out where chapter one is, from the contents or else from the headings, and is the button that
+  skips to it.
+- `web/js/arrange.js` is the order of the shelf, and moving a book about with a finger or the D-pad.
 - `web/js/notes.js` is highlighting and notes: choosing words with a finger, the ink that is painted onto the pages, and
   the lists. They are kept in `notes.json` beside each book, by their place in the text, so they move with it.
 - `Reading.java` keeps the voice going with the screen off, for those who choose that. Otherwise it pauses.
@@ -118,7 +127,8 @@ tabs talk to each other as the two screens do. `dev/two.mjs` sets this up for th
 
 Checked this way, at both Thor screen sizes and in Chromium 110 as well as a current one: opening, turning, jumping,
 adding, removing, settings, covers, passwords, links, damaged files, the reading clock, both screens together, the player,
-audiobooks, the free library, highlights and notes, updating from every earlier version, and random impatient button-mashing.
+audiobooks, the free library, highlights and notes, arranging the shelf, verse numbers, finding chapter one, updating from
+every earlier version, and random impatient button-mashing.
 
 The voice was checked by letting a speech recognizer write down nine minutes of it, in all twelve voices: 0.7% of the words
 came out differently, all of them names or other spellings of the same word. Nine words out of ten lit up between 0.08
@@ -137,6 +147,8 @@ second of speech.
 
 ## Versions
 
+- **1.5** Books can be put in any order by dragging them, or sorted by title, author or what was read last. A button
+  skips to chapter one of a book that has just been opened. The voice no longer reads the numbers of Bible verses.
 - **1.4** Highlights and notes, for EPUB and PDF, with a list of all of them on the main page. While a book is read aloud,
   the player stays on the bottom screen and leaves the page alone.
 - **1.3** Listening: an AI voice reads any book in English aloud, with twelve voices to choose from, and lights up each word
@@ -167,4 +179,5 @@ copy that DataHub keeps. Nearly all of those books are out of copyright in the U
 away there; elsewhere, check the law where you are.
 Deus is not connected with Project Gutenberg.
 
-The book in the pictures is G. K. Chesterton's *Orthodoxy*, in the free edition by Standard Ebooks.
+The book in the pictures is G. K. Chesterton's *Orthodoxy*, in the free edition by Standard Ebooks. The covers on the shelf
+are from their editions too.

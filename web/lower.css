@@ -18,6 +18,12 @@ body { transition: transform 2s; }
 #time .big { font-size: 2.7rem; }
 #page .thread { width: 100%; margin: .95rem 0 0; }
 #chapter { grid-area: 2 / 2; }
+#skip { visibility: visible; margin-top: .85rem; color: var(--candle); }
+#skip i { display: inline-flex; }
+#chapter p:empty { display: none; }
+#chapter .big:empty ~ #skip { margin-top: .3rem; }
+.early #chapter .big { -webkit-line-clamp: 2; }
+.waiting #skip { visibility: hidden; }
 #chapter .big { font-size: 1.5rem; line-height: 1.14; white-space: normal; -webkit-line-clamp: 3; }
 .facts, #chapter { transition: opacity .35s; }
 .waiting .facts, .waiting #chapter { opacity: 0; }

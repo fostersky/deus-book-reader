@@ -1,6 +1,7 @@
 import { Painter } from './painter.js';
 import { resolve } from './epub.js';
 import { countWords, sleep } from './util.js';
+import { NUMBER, kindOf, hushVerses } from './verses.js';
 import { createHyphenator } from '../vendor/hyphen/hyphen.js';
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -455,7 +456,7 @@ export class Chapter {
 
   /**
    * The text as somebody would read it out, paragraph by paragraph: [{text, at, head}]. at[k] is the place in the
-   * chapter of the k-th character of text. Page numbers, note marks and whatever is hidden are left out.
+   * chapter of the k-th character of text. Page numbers, note marks, verse numbers and whatever is hidden are left out.
    */
   spoken() {
     if (!this.doc) return [];
@@ -480,7 +481,7 @@ export class Chapter {
       }
       let at = map.get(n);
       if (at === undefined) { last = last && ' '; continue; } // nothing but space
-      const link = n.parentElement.closest('a[href]'), had = block.text.length;
+      const link = n.parentElement.closest('a[href]'), had = block.text.length, number = NUMBER.test(n.data) ? kindOf(n, e, win) : -1;
       for (const c of n.data) {
         if (c === SHY) continue;
         const step = c.length;
@@ -493,7 +494,9 @@ export class Chapter {
         at += step;
       }
       if (link && inside(link)) block.linked += block.text.length - had;
+      if (number >= 0) (block.marks = block.marks || []).push([had + (block.text[had] === ' ' ? 1 : 0), block.text.length, number]);
     }
+    if (hushVerses(out, this.epub.bible, this.epub.raised) > 4) this.epub.raised = true;
     // a run of lines that are nothing but links is a table of contents: to look at, not to listen to
     const listed = b => b.linked > b.text.length * 0.6, contents = out.filter(listed).length > 4, words = out.filter(b => /[\p{L}\p{N}]/u.test(b.text));
     // and neither is the heading over one
