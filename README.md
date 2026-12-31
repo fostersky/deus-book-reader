@@ -47,7 +47,8 @@ Each device keeps its own books, places and notes. Nothing is sent anywhere.
 
 What differs from the Thor: there is no second screen. Phones have fourteen AI voices of their own, with other names. The Thor's take
 more memory than a web page may use on a phone, and these take a seventh of it. They are fetched once, about 75 MB, the first time you
-press Listen. On a computer the AI voices are the same as on the Thor. In a browser, and so on an iPhone, a free book takes two steps,
+press Listen. On a computer the AI voices are the same as on the Thor; one that is too slow for them gets the phones' when you open the
+address above once with `?voices=light` behind it. In a browser, and so on an iPhone, a free book takes two steps,
 because a web page isn't allowed to fetch it by itself.
 
 ## Where things are
