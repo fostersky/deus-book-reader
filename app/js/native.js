@@ -45,7 +45,7 @@ export const native = {
   leave: () => N && N.leave(),
   /** Puts a book that ships inside the app on the shelf. */
   addBundled: name => N ? N.addBundled(name) : dev('add', { path: `web/${name}` }),
-  /** Has the built-in voice say something: {id, voice, speed, sounds}. Resolves with {ok, reason, ms}; the sound itself is then at /voice/<id>. */
+  /** Has the built-in voice say something: {id, voice, speed, sounds}, or for a light one {id, voice, sounds: {text, words}}. Resolves with {ok, reason, ms}; the sound itself is then at /voice/<id>. */
   say: job => {
     const r = waitFor(job.id);
     if (N) N.say(job.id, job.voice, job.speed, job.sounds); else devPost('say', { id: job.id, voice: job.voice, speed: job.speed }, job.sounds, job.id);
@@ -90,6 +90,9 @@ export const native = {
   /** Where Deus's own voices are: 'here', 'away' when they have to be fetched first, or 'no' when this device can't run them. */
   get voices() { return (N && N.voices) || 'here'; },
   fetchVoices: news => N.fetchVoices(news),
+  /** A phone has other voices of Deus's than a Thor or a computer, which need less of it; see alone/light.js. */
+  light: !!(N && N.light),
+  voiceSize: (N && N.voiceSize) || 90,
   /** The device's own voice, where it speaks for itself and hands no sound over; see alone/live.js. */
   liveVoice: (lang, id) => N && N.liveVoice ? N.liveVoice(lang, id) : null,
   /** The device's voices to choose from, where Deus's own can't be had: [{id, name, who}] */

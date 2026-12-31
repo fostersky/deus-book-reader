@@ -7,8 +7,8 @@ const PAUSE = { c: 0.05, s: 0.15, p: 0.4, h: 0.7 }, PER_SIGN = 0.062; // seconds
 let speaker = null; // the mouth that is speaking: a device has only one voice at a time, and the passage that comes next waits with a mouth of its own
 
 export class LiveVoice {
-  /** @param id 'android' for the best there is, or 'android:' and the name of one; that is what the device's voices are called in the settings */
-  constructor(lang, id = '') { this.lang = lang; this.chosen = id.replace(/^android:?/, ''); this.of = { name: talkFor().voice }; this.size = { ramp: [], good: 190, most: 300 }; this.pace = 0; }
+  /** @param id 'android' or 'device' for the best there is, or 'android:' and the name of one; that is what the device's voices are called in the settings */
+  constructor(lang, id = '') { this.lang = lang; this.chosen = id.replace(/^(android|device):?/, ''); this.of = { name: talkFor().voice }; this.size = { ramp: [], good: 190, most: 300 }; this.pace = 0; }
   async prepare() { this.with = await voiceFor(this.lang, this.chosen); if (this.with) this.of = { name: plainName(this.with) }; }
   mouth() { return new Mouth(this); }
 

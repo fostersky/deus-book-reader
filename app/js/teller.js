@@ -2,7 +2,7 @@
 import { clamp, pagesOf } from './util.js';
 import { native } from './native.js';
 import { Telling, Passages, stripOf, tongue } from './speech.js';
-import { OwnVoice, DeviceVoice, VOICES } from './voices.js';
+import { OwnVoice, ownVoice, DeviceVoice, VOICES, wav } from './voices.js';
 
 const AHEAD = 40;    // seconds of speech to have ready
 const EARLY = 0.3;   // a page starts to turn this long before its last word is over
@@ -20,6 +20,9 @@ export class Teller {
     this.glow = 'both'; // both, word, none
     this.clips = [];    // the passage being said, and those that are ready
     this.els = this.tapes = [new Audio(), new Audio()].map(a => this.hear(a));
+    // Once an iPhone falls silent out of sight, it can't be made to play again. So there every passage goes on with silence
+    // while the next one begins, and when the next one is late, this plays nothing until it is there.
+    if (native.unending) { this.hum = new Audio(URL.createObjectURL(wav(new Int16Array(40000), 8000))); this.hum.loop = true; }
   }
 
   /** What a passage is played on: two of them, so that the next one can be got ready. */
@@ -28,11 +31,21 @@ export class Teller {
     a.addEventListener('ended', () => this.over(a));
     a.addEventListener('error', () => { if (a.clip) this.over(a); });
     a.addEventListener('timeupdate', () => this.follow());
+    if (native.unending) { // a call comes in, or another app wants to be heard: the phone stops the voice by itself, and sometimes lets it go on by itself
+      const now = () => a === this.els[0] && a.clip && a.clip === this.clips[0] && a.clip.begun;
+      a.addEventListener('pause', () => setTimeout(() => { if (now() && this.state === 'on' && a.paused && !a.ended) this.pause(); }, 300));
+      a.addEventListener('playing', () => { if (now() && this.state === 'paused' && !a.paused) { this.set('on'); this.follow(); } });
+    }
     return a;
   }
 
   get busy() { return this.state !== 'off'; }
-  set(state) { if (this.state === state) return; this.state = state; this.hooks.onState(); }
+  set(state) {
+    if (this.state === state) return;
+    this.state = state;
+    if (this.hum) { if (state === 'loading') this.hum.play().catch(() => {}); else if (state !== 'on') this.hum.pause(); }
+    this.hooks.onState();
+  }
 
   // ------------------------------------------------------------------ starting and stopping
 
@@ -54,7 +67,7 @@ export class Teller {
   /** The voice for this book: one of Deus's own for English, otherwise Android's for its language. */
   async pick(book, id) {
     const lang = await this.language(book);
-    if (lang === 'en' && VOICES[id] && !this.ownBroken && native.voices === 'here') return new OwnVoice(id);
+    if (lang === 'en' && VOICES[id] && !this.ownBroken && native.voices === 'here') return ownVoice(id);
     return await native.speaks(lang) ? native.liveVoice(lang, id) || new DeviceVoice(lang) : null;
   }
 
@@ -100,7 +113,7 @@ export class Teller {
   drop() {
     this.token = null;
     clearTimeout(this.next); clearTimeout(this.soon);
-    for (const a of this.els) { a.clip = null; a.pause(); }
+    for (const a of this.els) { a.clip = null; a.pause(); this.forget(a); }
     for (const c of this.clips) URL.revokeObjectURL(c.url);
     this.clips = [];
     this.aim = null; this.elsewhere = false;
@@ -181,7 +194,7 @@ export class Teller {
       clearTimeout(this.soon);
       // by the time these words are over, the next ones will be there
       if (this.last || this.clips.length > 3 || ready >= work) this.begin(); else this.soon = setTimeout(() => { if (this.state === 'loading' && this.clips[0] === now) this.begin(); }, (work - ready) * 1050);
-    } else if (next) this.load(this.els[1], next);
+    } else if (next) this.ahead();
   }
 
   // ------------------------------------------------------------------ playing
@@ -190,23 +203,34 @@ export class Teller {
     if (a.clip === c) return;
     a.clip = c;
     a.src = c.url;
+    this.forget(a);
     a.preservesPitch = true;
     a.defaultPlaybackRate = a.playbackRate = this.rate / c.speed;
   }
 
+  /** The sound of a passage that is over, once nothing plays it any more. */
+  forget(a) { if (a.spent) URL.revokeObjectURL(a.spent); a.spent = ''; }
+
+  /** Gets the next passage ready on the other player. If the passage before is still going on with its silence there, that has to wait until this one can be heard. */
+  ahead() {
+    const [c, next] = this.clips, [a, b] = this.els;
+    if (next && b.clip !== next && (!b.spent || b.paused || a.currentTime > (c.from || 0) + 0.3)) this.load(b, next);
+  }
+
   begin() {
-    const [c, next] = this.clips;
+    const [c] = this.clips;
     if (this.els[1].clip === c) this.els.reverse();
     const a = this.els[0];
     this.load(a, c);
     a.playbackRate = this.rate / c.speed;
+    c.from = c.start || 0;
     if (c.start) { a.currentTime = c.start; c.start = 0; }
     c.begun = true;
     this.aim = null;
     this.set('on');
     this.reader.wake();
-    a.play().catch(e => { if (a.clip === c && this.state === 'on' && e.name !== 'AbortError') { console.warn('sound', e.message); this.trouble(this.voice.mouth && e.name !== 'NotAllowedError' ? 'failed' : 'sound'); } });
-    if (next) this.load(this.els[1], next);
+    a.play().then(() => { if (this.hum && this.state === 'on') this.hum.pause(); }).catch(e => { if (a.clip === c && this.state === 'on' && e.name !== 'AbortError') { console.warn('sound', e.message); this.trouble(this.voice.mouth && e.name !== 'NotAllowedError' ? 'failed' : 'sound'); } });
+    this.ahead();
     this.follow();
   }
 
@@ -215,7 +239,7 @@ export class Teller {
     if (a !== this.els[0] || !this.clips.length || a.clip !== this.clips[0]) return;
     const done = this.clips.shift();
     a.clip = null;
-    URL.revokeObjectURL(done.url);
+    if (done.tail) a.spent = done.url; else URL.revokeObjectURL(done.url);
     if (this.more) { this.more(); this.more = null; }
     if (this.clips.length) return this.begin();
     if (this.last) return this.finish();
@@ -237,7 +261,7 @@ export class Teller {
     clearTimeout(this.next); clearTimeout(this.soon);
     if (this.state === 'loading' && !this.clips.length) this.elsewhere = this.elsewhere || !this.aim;
     this.set('paused');
-    this.els[0].pause();
+    for (const a of this.els) if (!a.paused) a.pause();
   }
 
   resume() {
@@ -309,6 +333,8 @@ export class Teller {
     const c = this.clips[0], a = this.els[0], { reader } = this;
     if (this.state !== 'on' || !c || !c.begun || a.clip !== c) return;
     const t = a.currentTime, { words } = c;
+    if (c.tail && t >= c.length - 0.02) return this.over(a); // what follows is only there so that it isn't silent
+    this.ahead();
     let k = Math.max(0, c.k);
     while (k > 0 && words[k].t0 > t + 0.02) k--;
     while (k + 1 < words.length && words[k + 1].t0 <= t + 0.02) k++;

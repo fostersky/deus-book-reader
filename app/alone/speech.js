@@ -1,21 +1,23 @@
 // Voices without Android: Deus's own, run by WebAssembly in a thread of its own, and those that the device has.
-import { HELD, PROGRAM } from './device.js';
+// There are two kinds of Deus's own. A computer has the same as the Thor. They take more memory than a phone lets a page
+// have, so a phone gets lighter ones, with other names, because they are other voices.
+import { LIGHT, PROGRAM } from './device.js';
 
 let desk = window.DeusDesk; // the program for computers, which can run the network without a browser in between
 
-const ROOT = new URL('../../', import.meta.url).pathname, FILES = `${ROOT}voices/`, CACHE = 'deus voices', KEPT = 12, IDLE = 90000;
+const ROOT = new URL('../../', import.meta.url).pathname, FILES = `${ROOT}${LIGHT ? 'people' : 'voices'}/`, CACHE = LIGHT ? 'deus people' : 'deus voices', TRYING = LIGHT ? 'deusTryingLight' : 'deusTrying', TOO_MUCH = LIGHT ? 'deusTooMuchLight' : 'deusTooMuch', KEPT = 12, IDLE = 90000;
 const note = { get: k => { try { return localStorage[k]; } catch { return undefined; } }, set: (k, v) => { try { if (v === undefined) delete localStorage[k]; else localStorage[k] = v; } catch { /* then it is asked again */ } } };
 
 export class Speech {
   constructor(tell) {
     this.tell = tell; this.done = new Map(); this.turn = 0;
     // a page that the phone has closed for taking too much memory can't say so; the next one finds this
-    if (note.get('deusTrying')) { note.set('deusTrying'); note.set('deusTooMuch', '1'); }
+    // once can be an accident: somebody has swiped the app away
+    if (note.get(TRYING)) { note.set(TRYING); note.set(TOO_MUCH, String((+note.get(TOO_MUCH) || 0) + 1)); }
     this.look = this.isHere();
   }
 
-  /** A phone closes a page that takes as much memory as Deus's own voices do, so there it is the phone that reads. */
-  get state() { return PROGRAM ? 'here' : HELD || typeof WebAssembly !== 'object' || note.get('deusTooMuch') ? 'no' : this.here ? 'here' : 'away'; }
+  get state() { return PROGRAM ? 'here' : typeof WebAssembly !== 'object' || note.get(TOO_MUCH) > 1 ? 'no' : this.here ? 'here' : 'away'; }
   async isHere() {
     if (PROGRAM) return (this.here = true);
     try { const c = await caches.open(CACHE), list = await (await c.match(`${FILES}list.json`) || new Response('null')).json(); this.here = !!list && (await Promise.all(list.files.map(f => c.match(FILES + f.name)))).every(Boolean); } catch { this.here = false; }
@@ -24,6 +26,9 @@ export class Speech {
 
   /** Fetches the voices, once and for all. @param news (part) => ..: how much of them is here */
   async fetch(news = () => {}) {
+    // how words are said, and what the voices run on, come with the app, but not before they are wanted
+    const also = Promise.all([...(LIGHT ? ['vendor/phonon/phonon_tts.js', 'vendor/phonon/phonon_tts_simd_bg.wasm'] : []), 'voice/us.txt', 'voice/gb.txt', 'voice/tag.json', 'voice/guess.bin'].map(f => fetch(`${ROOT}app/${f}`).then(r => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); })));
+    also.catch(() => {});
     const c = await caches.open(CACHE), r = await fetch(`${FILES}list.json`, { cache: 'no-store' });
     if (!r.ok) throw new Error('no voices here');
     const list = await r.json(), all = list.files.reduce((n, f) => n + f.size, 0);
@@ -47,6 +52,7 @@ export class Speech {
       }
       had += f.size; news(had / all);
     }
+    await also;
     await c.put(`${FILES}list.json`, new Response(JSON.stringify(list)));
     this.here = true;
   }
@@ -56,14 +62,14 @@ export class Speech {
   work() {
     clearTimeout(this.rest);
     if (this.worker) return this.worker;
-    note.set('deusTrying', '1');
-    const w = this.worker = new Worker(new URL('./voice.js', import.meta.url), { type: 'module' });
+    note.set(TRYING, '1');
+    const w = this.worker = LIGHT ? new Worker(new URL('./light.js', import.meta.url), { type: 'module' }) : new Worker(new URL('./voice.js', import.meta.url), { type: 'module' });
     w.onmessage = ({ data }) => {
-      if (data.ready) { note.set('deusTrying'); return; }
+      if (data.ready) { note.set(TRYING); return; }
       const mine = this.waiting && this.waiting.get(data.id);
       if (!mine) return;
       this.waiting.delete(data.id);
-      if (!data.reason) { this.done.set(data.id, data.sound); while (this.done.size > KEPT) this.done.delete(this.done.keys().next().value); note.set('deusTrying'); }
+      if (!data.reason) { this.done.set(data.id, data.sound); while (this.done.size > KEPT) this.done.delete(this.done.keys().next().value); note.set(TRYING); note.set(TOO_MUCH); }
       this.tell({ type: 'voice', id: data.id, ok: !data.reason, reason: data.reason || '', marks: [], ms: data.ms });
       this.later();
     };
@@ -75,7 +81,7 @@ export class Speech {
 
   fail(reason) {
     console.warn('voice', reason);
-    note.set('deusTrying');
+    note.set(TRYING);
     if (this.worker) this.worker.terminate();
     this.worker = null;
     const all = [...(this.waiting || new Map()).keys()];
@@ -87,6 +93,7 @@ export class Speech {
   later() { clearTimeout(this.rest); this.rest = setTimeout(() => { if (this.worker && !(this.waiting && this.waiting.size)) { this.worker.terminate(); this.worker = null; } }, IDLE); }
 
   warm() { if (desk) desk.warm(); else if (this.state === 'here') { this.work(); this.later(); } }
+  /** @param sounds what to say: the sounds of it, or for a light voice {text, words} */
   say(id, voice, speed, sounds) {
     (this.waiting = this.waiting || new Map()).set(id, true);
     if (desk) return void desk.say({ id, voice, speed, sounds }).then(r => {
@@ -96,7 +103,7 @@ export class Speech {
       if (r.sound) this.done.set(id, r.sound);
       this.tell({ type: 'voice', id, ok: !!r.sound, reason: r.reason || '', marks: [], ms: r.ms });
     });
-    try { this.work().postMessage({ id, voice, speed, sounds }); } catch (e) { this.fail(String(e && e.message)); }
+    try { this.work().postMessage(LIGHT ? { id, voice, ...sounds } : { id, voice, speed, sounds }); } catch (e) { this.fail(String(e && e.message)); }
   }
   take(id) { const s = this.done.get(id); this.done.delete(id); return s; }
   hush() { this.waiting = new Map(); this.done.clear(); if (desk) desk.hush(); if (this.worker) { this.worker.postMessage({ hush: true }); this.later(); } }

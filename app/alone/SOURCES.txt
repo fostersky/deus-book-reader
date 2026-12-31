@@ -1,0 +1,12 @@
+Where the voices for phones come from, and what was changed.
+
+Phonon 31m and its voices by Gradium (Apache License 2.0), https://huggingface.co/gradium/phonon-31m-en. It builds on
+  Pocket TTS and the Mimi codec by Kyutai.
+  Changed: taken from the Core ML edition that Gradium published on GitHub and put back into the form its runtime for
+  browsers reads, as voice/light.py in the source of Deus describes; the big tables are stored in 8 bits. Fourteen of its
+  voices are kept. They are in the "people" folder of the website.
+
+phonon-tts 0.10.2 by Gradium (MIT or Apache License 2.0), the runtime, unchanged. It is in app/vendor/phonon, with its
+  licenses and those of what is built into it.
+
+ear.bin: learned from speech of Kokoro-82M (Apache License 2.0) and of the voices above. It finds out when each word is said.
