@@ -201,6 +201,7 @@ class Lexicon {
     else said = n.length > 15 ? [...n].map(d => d === '.' ? 'point' : cardinal(+d)).join(' ') : cardinal(+n, n);
     let ps = this.phrase(said);
     if (!ps) return null;
+    this.heard = `${minus ? 'minus ' : ''}${/^'?s$/.test(suffix) ? said.replace(/y$/, 'ie').replace(/x$/, 'xe') + 's' : said}`; // the 1880s are the eighteen eighties
     if (minus) ps = `${this.lookup('minus', null, null, null)} ${ps}`;
     return suffix === 's' || suffix === "'s" ? this.s(ps) : suffix === "'d" || suffix === 'ed' ? this.ed(ps) : suffix === 'ing' ? this.ing(ps) : ps;
   }
@@ -288,7 +289,8 @@ export class English {
 
   /**
    * @returns a list of {from, to, say}: which part of the text it is, and its sounds. What stands between two words
-   * (a space, a comma) belongs to neither, and comes as an entry without from and to.
+   * (a space, a comma) belongs to neither, and comes as an entry without from and to. Where the words that are said
+   * aren't those that are written, as with a number, they are there too: {from, to, say, as}.
    */
   say(text) {
     const lex = this.lexicon, toks = pieces(text).flatMap((t, i, all) => {
@@ -354,7 +356,7 @@ export class English {
       const u = units[i];
       if (!Array.isArray(u)) {
         if (u.say === null && u.words) u.say = u.words.split(' ').map((w, k) => lex.say(k || /^[a-z]/.test(u.t) ? w : cap(w), 'NN', { vowel: null, to: false }, true) || this.guess(w)).join(' ');
-        else if (u.say === null) { u.say = lex.say(u.t, u.tag, ctx, u.head, u.money); if (u.say === null) u.say = JUNK.has(u.t) ? '' : this.guess(u.t); }
+        else if (u.say === null) { lex.heard = ''; u.say = lex.say(u.t, u.tag, ctx, u.head, u.money); u.heard = lex.heard || SYMBOLS[u.t]; if (u.say === null) u.say = JUNK.has(u.t) ? '' : this.guess(u.t); }
         note(u.say, u.t);
         continue;
       }
@@ -362,8 +364,9 @@ export class English {
       while (l < r) {
         const part = u.slice(l, r), t = part.some(p => p.say !== null) ? null : part.map(p => p.t).join('');
         const tag = part.reduce((a, b) => weight(b.t) > weight(a.t) ? b : a).tag;
+        lex.heard = '';
         const ps = t === null ? null : lex.say(t, tag, ctx, u[l].head, u[l].money);
-        if (ps !== null) { part.forEach((p, k) => { p.say = k ? '' : ps; }); note(ps, t); r = l; l = 0; } else if (l + 1 < r) l++; else {
+        if (ps !== null) { part.forEach((p, k) => { p.say = k ? '' : ps; if (lex.heard) { p.heard = k ? '' : lex.heard; p.gone = k > 0; } else if (part.length === 1 && SYMBOLS[p.t]) p.heard = SYMBOLS[p.t]; }); note(ps, t); r = l; l = 0; } else if (l + 1 < r) l++; else {
           r--;
           if (u[r].say === null) { if ([...u[r].t].every(c => JUNK.has(c))) u[r].say = ''; else { whole = true; break; } }
           l = 0;
@@ -375,12 +378,19 @@ export class English {
 
     const out = [];
     for (const v of units) {
-      const u = [].concat(v), a = u[0], z = u[u.length - 1], say = u.map(p => `${p.space ? ' ' : ''}${p.say || ''}`).join('').trim();
-      if (u.some(p => /[\p{L}\p{N}]/u.test(p.t) || SYMBOLS[p.t])) out.push({ from: a.from, to: z.to, say }); else if (say) out.push({ say });
+      const u = [].concat(v), a = u[0], z = u[u.length - 1], say = u.map(p => `${p.space ? ' ' : ''}${p.say || ''}`).join('').trim(), as = u.some(p => p.words || p.heard) && u.filter(p => !p.gone).map(p => `${p.space ? ' ' : ''}${p.words || p.heard || p.t}`).join('').trim();
+      if (u.some(p => /[\p{L}\p{N}]/u.test(p.t) || SYMBOLS[p.t])) out.push(as ? { from: a.from, to: z.to, say, as } : { from: a.from, to: z.to, say }); else if (say) out.push({ say });
       if (z.gap && out.length) out.push({ say: ' ' });
     }
     while (out.length && out[out.length - 1].say === ' ') out.pop();
     return out;
+  }
+
+  /** Whether something in capitals is an ordinary word all the same, and not a name that is spelled out, like BBC. */
+  written(word) {
+    const w = word.replace(/[\u2018\u2019]/g, "'").replace(/'S?$/, ''), l = w.toLowerCase(), { gold, silver } = this.lexicon, bare = s => s && s.replace(/[\u02c8\u02cc]/g, '');
+    const low = gold.get(l) ?? silver.get(l);
+    return low !== null ? gold.exact(w) === null || low.includes('=') || bare(gold.exact(w)) === bare(low) : w.length > 5;
   }
 
   /** A straight quotation mark opens or closes, depending on what stands before it. */

@@ -16,6 +16,11 @@ for (const f of ['guide.epub', 'guide-phone.epub']) fs.renameSync(at('app/alone'
 fs.mkdirSync(at('app/vendor/ort'));
 for (const f of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) fs.copyFileSync(path.join(root, 'node_modules/onnxruntime-web/dist', f), at('app/vendor/ort', f));
 
+if (!program) { // the light voices' engine
+  fs.mkdirSync(at('app/vendor/phonon'));
+  for (const f of ['wasm/phonon_tts.js', 'wasm/phonon_tts_simd_bg.wasm', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_LICENSES.md']) fs.copyFileSync(path.join(root, 'node_modules/phonon-tts', f), at('app/vendor/phonon', path.basename(f)));
+}
+
 // the page: one folder further up, with its own way of starting, and allowed to fetch free books
 let page = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
 const swap = (a, b) => { if (page.split(a).length !== 2) throw new Error(`index.html: ${a}`); page = page.replace(a, b); };
@@ -49,24 +54,27 @@ fs.writeFileSync(at('manifest.webmanifest'), JSON.stringify({
   file_handlers: [{ action: './', accept: { 'application/epub+zip': ['.epub'], 'application/pdf': ['.pdf'] } }], launch_handler: { client_mode: 'focus-existing' },
 }, null, 1));
 
-// Deus's own voices, in pieces that a phone can fetch one by one
-const from = path.join(root, 'out/voice'), PART = 12 << 20;
-if (fs.existsSync(path.join(from, 'deus.onnx'))) {
-  fs.mkdirSync(at('voices'));
-  const model = fs.readFileSync(path.join(from, 'deus.onnx')), list = { model: [], files: [] };
-  for (let n = 0; n * PART < model.length; n++) { const b = model.subarray(n * PART, (n + 1) * PART), name = `deus-${sha(b).slice(0, 8)}.${n}.bin`; if (!program) fs.writeFileSync(at('voices', name), b); list.model.push({ name, size: b.length }); }
-  for (const f of fs.readdirSync(from).filter(f => f.endsWith('.bin')).sort()) { fs.copyFileSync(path.join(from, f), at('voices', f)); list.files.push({ name: f, size: fs.statSync(path.join(from, f)).size }); }
+// Deus's own voices, in pieces that can be fetched one by one: in "voices" the ones for computers, in "people" the light ones for phones
+const PART = 12 << 20;
+for (const [is, network, to] of [['out/voice', 'deus.onnx', 'voices'], ...(program ? [] : [['out/people', 'model.gguf', 'people']])]) {
+  const from = path.join(root, is);
+  if (!fs.existsSync(path.join(from, network))) { console.log(`without ${to}: ${is} isn't there`); continue; }
+  fs.mkdirSync(at(to));
+  const model = fs.readFileSync(path.join(from, network)), list = { model: [], files: [] };
+  for (let n = 0; n * PART < model.length; n++) { const b = model.subarray(n * PART, (n + 1) * PART), name = `deus-${sha(b).slice(0, 8)}.${n}.bin`; if (!program) fs.writeFileSync(at(to, name), b); list.model.push({ name, size: b.length }); }
+  for (const f of fs.readdirSync(from).filter(f => /\.(bin|json)$/.test(f)).sort()) { fs.copyFileSync(path.join(from, f), at(to, f)); list.files.push({ name: f, size: fs.statSync(path.join(from, f)).size }); }
   list.files.unshift(...list.model);
-  if (program) fs.copyFileSync(path.join(from, 'deus.onnx'), at('voices/deus.onnx')); // the pieces are cut out of it, see desk/main.mjs
-  fs.writeFileSync(at('voices/list.json'), JSON.stringify(list));
+  if (program) fs.copyFileSync(path.join(from, network), at(to, network)); // the pieces are cut out of it, see desk/main.mjs
+  fs.writeFileSync(at(to, 'list.json'), JSON.stringify(list));
+  if (to === 'people') { fs.copyFileSync(path.join(root, 'alone/SOURCES.txt'), at(to, 'SOURCES.txt')); fs.copyFileSync(path.join(root, 'node_modules/phonon-tts/LICENSE-APACHE'), at(to, 'LICENSE.txt')); }
 }
 
 // the service worker, with the name of every file and a mark that changes when the file does
 const files = [];
-(function walk(dir) { for (const e of fs.readdirSync(at(dir), { withFileTypes: true })) { const p = dir ? `${dir}/${e.name}` : e.name; if (e.isDirectory()) { if (p !== 'voices') walk(p); } else if (!/^(404\.html|\.nojekyll)$/.test(p) && !/\/launch\/|\.map$|NOTICES/.test(p)) files.push([p, sha(fs.readFileSync(at(p))).slice(0, 8)]); } })('');
+(function walk(dir) { for (const e of fs.readdirSync(at(dir), { withFileTypes: true })) { const p = dir ? `${dir}/${e.name}` : e.name; if (e.isDirectory()) { if (!/^(voices|people)$/.test(p)) walk(p); } else if (!/^(404\.html|\.nojekyll)$/.test(p) && !/\/launch\/|\.map$|NOTICES|LICENSE|alone\/SOURCES/.test(p)) files.push([p, sha(fs.readFileSync(at(p))).slice(0, 8)]); } })('');
 files.sort((a, b) => a[0] < b[0] ? -1 : 1);
-const later = p => /^app\/(voice|vendor\/(ort|hyphen|pdfjs\/(cmaps|standard_fonts))|free)\//.test(p) || (/^app\/fonts\//.test(p) && !/(latin-(400|500|700)-normal|fonts\.css)/.test(p)), first = files.filter(([p]) => !later(p)), rest = files.filter(([p]) => later(p));
+const later = p => /^app\/(voice|vendor\/(ort|phonon|hyphen|pdfjs\/(cmaps|standard_fonts))|free)\//.test(p) || (/^app\/fonts\//.test(p) && !/(latin-(400|500|700)-normal|fonts\.css)/.test(p)), first = files.filter(([p]) => !later(p)), rest = files.filter(([p]) => later(p));
 const mark = sha(JSON.stringify(files)).slice(0, 8), packed = await build({ entryPoints: [path.join(root, 'alone/sw.js')], bundle: true, write: false, format: 'iife', minify: true, target: 'es2022', legalComments: 'none' });
 fs.writeFileSync(at('sw.js'), `self.DEUS = ${JSON.stringify({ VERSION: `${version} ${mark}`, FIRST: program ? [] : first, LATER: program ? [] : rest })};\n${packed.outputFiles[0].text}`);
 const size = l => (l.reduce((n, [p]) => n + fs.statSync(at(p)).size, 0) / 1e6).toFixed(1);
-console.log(`${out}: version ${version} ${mark}, ${first.length} files (${size(first)} MB) to open, ${rest.length} (${size(rest)} MB) later${fs.existsSync(at('voices')) ? ', and the voices' : ''}`);
+console.log(`${out}: version ${version} ${mark}, ${first.length} files (${size(first)} MB) to open, ${rest.length} (${size(rest)} MB) later${['voices', 'people'].filter(f => fs.existsSync(at(f))).map(f => `, ${f}: ${(fs.readdirSync(at(f)).reduce((n, p) => n + fs.statSync(at(f, p)).size, 0) / 1e6).toFixed(1)} MB`).join('')}`);

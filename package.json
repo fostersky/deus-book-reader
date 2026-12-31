@@ -1,6 +1,6 @@
 {
   "name": "deus-book-reader",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "description": "EPUB and PDF reader for the AYN Thor, phones and computers that can read aloud",
@@ -22,6 +22,7 @@
     "esbuild": "^0.28.2",
     "onnxruntime-node": "^1.31.1",
     "onnxruntime-web": "^1.31.1",
+    "phonon-tts": "^0.10.2",
     "playwright": "1.63.0"
   }
 }

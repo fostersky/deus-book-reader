@@ -8,10 +8,11 @@ import { opt, choice } from './pagelook.js';
 import { settings, change } from './settings.js';
 import { Teller } from './teller.js';
 import { Tape, clockTime, takeAudio } from './tape.js';
-import { VOICES, OwnVoice, DeviceVoice } from './voices.js';
+import { VOICES, FIRST, ownVoice, DeviceVoice } from './voices.js';
 import { TALK } from './words.js';
 
 export const SLOW = 0.6, FAST = 2.5;
+const PLAIN = native.light ? 'device' : 'android'; // the device's own voice. On a phone "android" is from the time when it had no other choice.
 const times = r => `${String(Math.round(r * 100) / 100)}\u00d7`;
 const keep = rec => native.save(rec.id, 'state', rec.state);
 const TELL = {
@@ -49,7 +50,7 @@ export class Listening {
   get state() { return this.source ? this.source.state : 'off'; }
   /** Whether a book is read from its audiobook. */
   own(rec) { return !!(rec && rec.audio && rec.audio.length && (rec.state || {}).by !== 'voice'); }
-  voiceOf(rec) { const v = (rec && rec.state && rec.state.voice) || settings.voice; if (native.voices === 'no') return /^android/.test(v) ? v : 'android'; return VOICES[v] || v === 'android' ? v : 'heart'; }
+  voiceOf(rec) { const v = (rec && rec.state && rec.state.voice) || settings.voice; if (native.voices === 'no') return /^android/.test(v) ? v : 'android'; return VOICES[v] || v === PLAIN ? v : FIRST; }
 
   start(from, sure) {
     const { rec } = this.reader;
@@ -72,8 +73,8 @@ export class Listening {
     if (native.voices !== 'away' || !VOICES[id]) return true;
     if (reading && await this.teller.language(this.reader.book) !== 'en') return true;
     if (this.coming) { toast('The voices are still on their way', { ms: 2000 }); return false; }
-    const v = await ask({ title: 'Get Deus\u2019s voices?', text: 'They sound like people reading. It\u2019s one download of 90 MB, and after that they need no internet.', stack: true, actions: [{ label: 'Get the voices', kind: 'solid', value: 'get' }, { label: TALK.use, value: 'device' }, { label: 'Not now', kind: 'quiet', value: '' }] });
-    if (v === 'device') { change({ voice: 'android' }); const { rec } = this.reader; if (rec && rec.state && rec.state.voice) { rec.state.voice = 'android'; keep(rec); } return true; }
+    const v = await ask({ title: 'Get Deus\u2019s voices?', text: `They sound like people reading${native.light ? ', and they go on when you leave Deus' : ''}. It\u2019s one download of ${native.voiceSize} MB, and after that they need no internet.`, stack: true, actions: [{ label: 'Get the voices', kind: 'solid', value: 'get' }, { label: TALK.use, value: 'device' }, { label: 'Not now', kind: 'quiet', value: '' }] });
+    if (v === 'device') { change({ voice: PLAIN }); const { rec } = this.reader; if (rec && rec.state && rec.state.voice) { rec.state.voice = PLAIN; keep(rec); } return true; }
     if (v !== 'get') return false;
     const show = part => toast(`Getting the voices, ${Math.round(part * 100)}%`, { ms: 0, progress: part });
     show(0);
@@ -175,7 +176,7 @@ export class Listening {
     if (own) out.push(...this.tape.controls(rec, again, live));
     else {
       const now = this.voiceOf(rec), set = async id => { note({ voice: id }); change({ voice: id }); if (!await this.wanted(id)) return; if (live && this.busy) this.teller.start(this.voiceOf(rec), rec.state.heard && { ...rec.state.heard }); else this.sample(this.voiceOf(rec)); };
-      out.push(opt('Voice', choice([...Object.entries(native.voices === 'no' ? {} : VOICES).map(([id, v]) => [id, [el('b', {}, v.name), el('small', {}, v.who)], { 'aria-label': `${v.name}, ${v.who}` }]), ['android', [el('b', {}, TALK.voice), el('small', {}, TALK.voiceNote)], { 'aria-label': TALK.voice }], ...native.deviceVoices(here && this.teller.lang || 'en').map(v => [`android:${v.id}`, [el('b', {}, v.name), el('small', {}, v.who)], { 'aria-label': `${v.name}, ${v.who}` }])], now, set, 'div.voices')));
+      out.push(opt('Voice', choice([...Object.entries(native.voices === 'no' ? {} : VOICES).map(([id, v]) => [id, [el('b', {}, v.name), el('small', {}, v.who)], { 'aria-label': `${v.name}, ${v.who}` }]), [native.voices === 'no' ? 'android' : PLAIN, [el('b', {}, TALK.voice), el('small', {}, TALK.voiceNote)], { 'aria-label': TALK.voice }], ...native.deviceVoices(here && this.teller.lang || 'en').map(v => [`android:${v.id}`, [el('b', {}, v.name), el('small', {}, v.who)], { 'aria-label': `${v.name}, ${v.who}` }])], now, set, 'div.voices')));
     }
     const num = el('b', {}, times(settings.pace)), bar = el('input', { type: 'range', min: SLOW * 20, max: FAST * 20, step: 1, 'aria-label': 'Speed' });
     const show = () => { bar.style.setProperty('--fill', `${(bar.value - bar.min) / (bar.max - bar.min) * 100}%`); num.textContent = times(bar.value / 20); };
@@ -185,7 +186,7 @@ export class Listening {
     const speed = opt('Speed', bar); speed.firstChild.append(num);
     out.push(speed);
     // on a computer it always goes on, and an iPhone's own voice falls silent as soon as the phone is put away
-    if (!native.seated && (own || native.voices !== 'no')) out.push(opt('With Deus closed or the screen off', choice([[true, own ? 'Keep playing' : 'Keep reading'], [false, 'Pause']], settings.goesOn, v => { change({ goesOn: v }); this.draw(); })));
+    if (!native.seated && (own || (native.voices !== 'no' && (!native.light || VOICES[this.voiceOf(rec)])))) out.push(opt('With Deus closed or the screen off', choice([[true, own ? 'Keep playing' : 'Keep reading'], [false, 'Pause']], settings.goesOn, v => { change({ goesOn: v }); this.draw(); })));
     if (!own) {
       out.push(opt('Light up', choice([['both', 'Word and sentence'], ['word', 'Word'], ['none', 'Nothing']], settings.glow, v => { change({ glow: v }); this.teller.glow = v; this.teller.relaid(); })));
       out.push(el('div.opt', {}, el('p.note', {}, TALK.howVoice)));
@@ -196,7 +197,7 @@ export class Listening {
 
   /** A few words to judge a voice by. */
   async sample(id) {
-    const mine = this.sampling = {}, v = VOICES[id] ? new OwnVoice(id) : native.liveVoice('en', id) || new DeviceVoice('en');
+    const mine = this.sampling = {}, v = VOICES[id] ? ownVoice(id) : native.liveVoice('en', id) || new DeviceVoice('en');
     this.sampler.pause();
     if (this.mouth) this.mouth.pause();
     native.hush();

@@ -82,9 +82,11 @@ phone = [
 <p>A web app isn’t allowed to fetch the book itself, so it takes two steps: your browser downloads it, and then you pick it from your downloads. Deus leads you through it.</p>'''),
  ('listen', 'Listening', '''
 <p class="first">Tap the middle of the page and choose Listen. A voice reads to you from this page on. It lights up each word as it says it, and turns the pages. To start at a certain word, hold a finger on it and choose Listen.</p>
-<p>The voice is one that comes with your phone. Tap its name to choose another, or to add an audiobook of your own, in one sound file or many. With your own files the words don’t light up, because a file doesn’t say which word is being read.</p>
+<p>The first time, Deus asks to fetch its voices. That is one download of about 75 MB, so do it on Wi-Fi. After that they are made on the phone itself and need no internet.</p>
+<p>Tap the voice’s name to choose another one, or to add an audiobook of your own, in one sound file or many. With your own files the words don’t light up, because a file doesn’t say which word is being read.</p>
 <p>In a Bible the voice leaves out the little verse numbers. They stay on the page.</p>
-<p>An audiobook of your own goes on when you leave Deus or lock the phone. The phone’s voice can’t: it pauses, and goes on from the same word when you come back and press play. If you hear nothing, turn the volume up and silent mode off.</p>'''),
+<p>The reading goes on when you leave Deus or lock the phone. To have it pause instead, tap the voice’s name and choose that further down. If you hear nothing, turn the volume up.</p>
+<p>The voices speak English. For a book in another language Deus uses a voice that came with your phone, if there is one. That one pauses when you leave Deus.</p>'''),
  ('notes', 'Highlights and notes', '''
 <p class="first">Hold a finger on a word, and drag to the last one you want. Pick a color to highlight the words, or choose Note to write something about them. The two dots move the ends.</p>
 <p>Tap a highlight to change its color, write or edit its note, or delete it. A dot at its end means that there is a note.</p>

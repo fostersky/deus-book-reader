@@ -45,10 +45,10 @@ voice that reads to you.
 
 Each device keeps its own books, places and notes. Nothing is sent anywhere.
 
-What differs from the Thor: there is no second screen. An iPhone reads with a voice of its own, because the AI voice takes more
-memory than a web page may use there. That voice pauses when you leave Deus, for iPhones silence it then; an audiobook of your own
-goes on. On a computer the AI voice is the same as on the Thor. In a browser, and so on an
-iPhone, a free book takes two steps, because a web page isn't allowed to fetch it by itself.
+What differs from the Thor: there is no second screen. Phones have fourteen AI voices of their own, with other names. The Thor's take
+more memory than a web page may use on a phone, and these take a seventh of it. They are fetched once, about 75 MB, the first time you
+press Listen. On a computer the AI voices are the same as on the Thor. In a browser, and so on an iPhone, a free book takes two steps,
+because a web page isn't allowed to fetch it by itself.
 
 ## Where things are
 
@@ -102,8 +102,14 @@ How it fits together:
   of pause. On a computer `desk/main.mjs` does the same with its window. The setting is `goesOn` in `web/js/settings.js`.
 - `alone/` lets the same `web/` run without Android. `alone.js` offers the page everything that `MainActivity.java` offers it on the Thor,
   `store.js` keeps the books in the browser's own database, and `sw.js`, a service worker, hands out what is inside them and
-  makes the app open without a connection. `speech.js` runs the voice with WebAssembly, `live.js` speaks with a voice of the
+  makes the app open without a connection. `speech.js` runs the voices with WebAssembly, `live.js` speaks with a voice of the
   device. `around.js` adds the mouse's wheel, dropped files, and the page about the Home Screen.
+- Phones, and Safari on a Mac, get the light voices (`alone/light.js`). Those are given words, not sounds, so `web/js/plain.js` writes out
+  numbers and short forms first, with the help of `say.js`. They don't tell which word they are at either. `alone/ear.js` finds that out
+  by listening: a small network names the sound of every hundredth of a second, and the likeliest way through them says where each word
+  begins. `voice/ear.py` taught it with speech of the Thor's voices, which do know their times.
+- When a sound ends on an iPhone that is locked, no other can begin. So there every passage goes on with two seconds of silence, and the
+  next begins inside it (`tail` in `web/js/teller.js`).
 - Nothing inside a book may run a script, in any edition. On the Thor and in Chrome the frame it is laid out in forbids it. Safari
   doesn't ask the service worker for pages in such a frame, so there the pages forbid it themselves (`answer.js`).
 - `desk/main.mjs` is a window (Electron) around the same pages. It runs the voice in a process of its own (`voice.mjs`), without a
@@ -133,8 +139,8 @@ The code is converted with `dx`, so the Java must stay at version 8 without lamb
     node dev/site.mjs                 # the website, into out/site
     node dev/desk.mjs win mac         # the programs, into out/desk
 
-The website is plain files and can lie in any folder of any web server that offers https. The voice's network is put in when
-`voice/get.sh` has fetched it. For the programs you need `makensis` (the package `nsis`) and, for the Mac,
+The website is plain files and can lie in any folder of any web server that offers https. The voices are put in when `voice/get.sh` has
+fetched the Thor's and `voice/light.sh` the phones'; the second needs Python with `numpy`, `coremltools` and `gguf`. For the programs you need `makensis` (the package `nsis`) and, for the Mac,
 [rcodesign](https://github.com/indygreg/apple-platform-rs), all on Linux. `python3 guide/build.py` writes the three guides, and
 `node art/alone.mjs` draws the icons.
 
@@ -179,6 +185,12 @@ The voice was checked by letting a speech recognizer write down nine minutes of 
 came out differently, all of them names or other spellings of the same word. Nine words out of ten lit up between 0.08
 seconds before and 0.16 seconds after they were said.
 
+The fourteen voices for phones were checked with a smaller recognizer, all with the same eight sentences: 1.7 to 3.5% of the words came
+out differently, most of them the same rare words for every voice. Half of the words light up within 0.03 seconds of where the recognizer
+heard them, nine out of ten within 0.08. UTMOS, a program that rates how natural speech sounds, gives these voices 4.1 to 4.5 out of 5,
+and those of the Thor 4.3. In a browser on a slow computer they took 0.6 seconds of work for every second of speech, on one core, and
+190 MB of memory.
+
 `dev/shell/run.sh <android.jar> <app.apk> <address of the stand-in site> <folder with audio>` runs the app's Android classes
 against stand-ins for Android's own: choosing the right screen, showing and losing the bottom window, moving between
 screens, opening from the icon, fetching a photo for a cover, the buttons, the voice as packed in the finished app,
@@ -191,13 +203,16 @@ and are read out as they should. How fast the voice is on a Thor is an estimate:
 second of speech.
 
 For phones and computers, build the website, start `node dev/web.mjs`, and run `dev/shelf.mjs` (what stays, offline, audiobooks,
-photos, free books, an audiobook that goes on out of sight), `dev/live.mjs` (a device's own voice, played by a stand-in), `dev/mouse.mjs` (mouse and keys) and
-`dev/renew.mjs` (a new version takes over). `dev/window.mjs` opens the program itself. They were run in Chromium, at the size of a
+photos, free books, an audiobook that goes on out of sight), `dev/light.mjs` (the voices for phones: fetching them, reading, no gap between
+two passages, out of sight, offline), `dev/live.mjs` (a device's own voice, played by a stand-in), `dev/mouse.mjs` (mouse and keys) and
+`dev/renew.mjs` and `dev/after.mjs` (a new version takes over). `dev/window.mjs` opens the program itself. They were run in Chromium, at the size of a
 phone and of a computer; the pages were also looked at in WebKitGTK, which shares Safari's engine. The program was run on Linux only.
 Not checked: a real iPhone, a real Mac, Windows, and with them the installer and the voices those devices bring along.
 
 ## Versions
 
+- **1.7 for iPhone and iPad** Fourteen AI voices that sound like people, in place of the phone's own. They light up the words, need no
+  internet once they are there, and go on reading when you leave Deus or lock the phone.
 - **1.6** Goes on reading when Deus is closed, when another app is in front, and with the screen off. On the Thor the notification
   shows the cover, and buttons to pause, skip and stop. On a computer an icon beside the clock does. On an iPhone this works for
   audiobooks of your own. To have it pause instead, choose that in the settings for listening.
@@ -228,7 +243,9 @@ copies them there again from the packages in `package.json`.
 
 The programs for computers are built with Electron (MIT), which brings Chromium along; the licenses are in the program's folder.
 
-The voice is Kokoro-82M (Apache 2.0) and runs on ONNX Runtime (MIT). Pronunciations come from the dictionaries of misaki
+The voice of the Thor and of computers is Kokoro-82M (Apache 2.0) and runs on ONNX Runtime (MIT). The voices of phones are Phonon 31m by
+Gradium (Apache 2.0) in its own runtime for browsers (MIT or Apache 2.0); it builds on Pocket TTS and Mimi by Kyutai. `voice/light.py`
+says what was changed. Pronunciations come from the dictionaries of misaki
 (Apache 2.0), and the tagger learned from spaCy's English model (MIT). `web/voice` holds their licenses and a list of what was
 changed.
 

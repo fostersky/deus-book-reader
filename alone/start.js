@@ -1,5 +1,5 @@
 // Opens the app where there is no Android: in a browser, on the Home Screen of a phone, or in a program for computers.
-import { APPLE, DEVICE, HELD, OWN_WINDOW, PROGRAM, WEBKIT } from './device.js';
+import { APPLE, DEVICE, HELD, LIGHT, OWN_WINDOW, PROGRAM, WEBKIT } from './device.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname, html = document.documentElement;
 const field = document.createElement('i');
@@ -30,7 +30,9 @@ async function helper() {
   if (!self.crossOriginIsolated && !WEBKIT && !PROGRAM && !sessionStorage.deusShared) { sessionStorage.deusShared = '1'; location.reload(); return new Promise(() => {}); }
   delete sessionStorage.deusFresh; delete sessionStorage.deusAgain;
   const active = reg.active || sw.controller;
-  setTimeout(() => { active.postMessage(HELD ? 'some' : 'rest'); if (navigator.onLine) reg.update().catch(() => {}); }, 6000);
+  // what a light voice needs comes with the voice, and is kept from then on
+  const without = () => LIGHT ? `^app/(vendor/ort${window.DeusNative && window.DeusNative.voices === 'here' ? '' : '|voice|vendor/phonon'})/` : '^app/vendor/phonon/';
+  setTimeout(() => { active.postMessage({ rest: true, without: without() }); if (navigator.onLine) reg.update().catch(() => {}); }, 6000);
   return true;
 }
 
@@ -40,7 +42,9 @@ function unlock() {
   const go = () => {
     const { app } = window;
     if (!app) return;
-    for (const a of [...app.listening.teller.tapes, app.listening.sampler]) if (!a.src) { a.src = silence; a.play().then(() => a.pause()).catch(() => {}); }
+    for (const a of [...app.listening.teller.tapes, app.listening.sampler]) if (!a.src) { a.src = silence; a.play().then(() => { if (a.src === silence) a.pause(); }).catch(() => {}); }
+    const { hum } = app.listening.teller;
+    if (hum && hum.paused) hum.play().then(() => { if (app.listening.teller.state !== 'loading') hum.pause(); }).catch(() => {});
     if (window.speechSynthesis && !speechSynthesis.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
     removeEventListener('click', go, true);
   };

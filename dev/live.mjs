@@ -1,11 +1,11 @@
 // The device's own voice, which only an iPhone or a computer really has: here a stand-in that says as much as those do.
-//   node dev/site.mjs; node dev/web.mjs & node dev/live.mjs [phone|desk]
+//   node dev/site.mjs; node dev/web.mjs & node dev/live.mjs [phone|desk|poor]      poor is a phone that Deus's voices were too much for
 import { pocket } from './pocket.mjs';
 import { chromium } from 'playwright';
 const kind = process.argv[2] || 'phone'; let right = 0, wrong = 0;
 const check = (what, ok, more = '') => { if (ok) right++; else { wrong++; console.log('  WRONG', what, JSON.stringify(more)); } };
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), first = browser.newContext.bind(browser);
-browser.newContext = async o => { const c = await first(o); await c.addInitScript(() => {
+browser.newContext = async o => { const c = await first(o); if (kind === 'poor') await c.addInitScript(() => { try { localStorage.deusTooMuchLight = '2'; } catch { /* not a page */ } }); await c.addInitScript(() => {
   const V = (name, lang, uri, def) => ({ name, lang, voiceURI: uri || `com.apple.voice.compact.${lang}.${name}`, localService: true, default: !!def });
   const voices = [V('Albert', 'en-US'), V('Daniel', 'en-GB'), V('Samantha', 'en-US', '', true), V('Ava', 'en-US', 'com.apple.voice.premium.en-US.Ava'), V('Moira', 'en-IE'), V('Thomas', 'fr-FR'), V('Bells', 'en-US')];
   class U extends EventTarget { constructor(t) { super(); this.text = t; this.rate = 1; this.volume = 1; } }
@@ -19,11 +19,11 @@ browser.newContext = async o => { const c = await first(o); await c.addInitScrip
     cancel() { const me = now; now = null; this.speaking = this.pending = false; if (me && me.u.onerror) setTimeout(() => me.u.onerror(Object.assign(new Event('error'), { error: 'interrupted' }))); }, pause() {}, resume() {} };
   Object.defineProperty(window, 'speechSynthesis', { value: synth }); window.SpeechSynthesisUtterance = U;
 }); return c; };
-const { b, p } = await pocket(kind, { browser }); await p.bring(['/tmp/books/epub/se-orthodoxy.epub']);
+const { b, p } = await pocket(kind === 'poor' ? 'phone' : kind, { browser }); await p.bring(['/tmp/books/epub/se-orthodoxy.epub']);
 const lit = () => p.evaluate(() => { const c = app.listening.teller.clips[0], w = c && c.words[Math.max(0, c.k)]; return { state: app.listening.state, word: w ? c.text.slice(w.from, w.to) : '', said: fake.word, marks: app.reader.marks.length, page: app.reader.book.pageNumber(app.reader.cur.right || app.reader.cur.left) }; });
 await p.evaluate(() => { app.settings.lower = false; app.settings.heardOf = true; app.open(app.lib.books.find(b => /Orthodoxy/.test(b.meta.title)), { fresh: true }); }); await p.still(60000); await p.evaluate(() => { app.skip.go(); }); await p.waitForTimeout(1500); await p.still();
 await p.evaluate(() => { app.menu(true); }); await p.waitForTimeout(300); await p.click('#r-listen'); await p.waitForTimeout(400);
-if (kind !== 'phone') { check('it offers to fetch Deus\'s voices first', await p.evaluate(() => /Get Deus/.test(document.querySelector('#dialog').textContent))); await p.shot('live-ask'); await p.click('#dialog button:has-text("Use this computer")'); }
+if (kind !== 'poor') { check('it offers to fetch Deus\'s voices first', await p.evaluate(() => /Get Deus/.test(document.querySelector('#dialog').textContent))); await p.shot('live-ask'); await p.click('#dialog button:has-text("Use this")'); }
 await p.waitForFunction(() => app.listening.state === 'on', null, { timeout: 8000 }); await p.waitForTimeout(900);
 check('the best voice for it', await p.evaluate(() => fake.voice) === 'Ava', await p.evaluate(() => fake.voice)); await p.shot('live-1');
 let off = 0, seen = 0; const from = (await lit()).page; await p.evaluate(() => { fake.times = 2.5; });
@@ -39,6 +39,7 @@ const c0 = await p.evaluate(() => { const c = app.listening.teller.clips[0]; ret
 await p.evaluate(() => { fake.quiet = true; app.listening.stop(); }); await p.waitForTimeout(300); check('it stops', (await lit()).state === 'off' && !await p.evaluate(() => speechSynthesis.speaking)); await p.evaluate(() => { app.listening.start(); }); await p.waitForTimeout(3500); const q = await p.evaluate(() => app.listening.teller.clips[0].k); check('with a voice that doesn\'t say where it is, the light moves on by itself', q > 2, q); await p.waitForTimeout(12000); check('and it gets to the next passage', await p.evaluate(() => app.listening.state) === 'on'); await p.evaluate(() => { fake.quiet = false; });
 // the list of voices
 await p.evaluate(() => { app.listening.sheet(); }); await p.waitForTimeout(500); await p.shot('live-2'); const names = await p.evaluate(() => [...document.querySelectorAll('.voices b')].map(x => x.textContent)); console.log('  voices:', names.join(', '));
-if (kind === 'phone') { check('the phone\'s voices are there to choose from, without the silly ones', names.includes('Daniel') && names.includes('Samantha') && !names.includes('Bells') && !names.includes('Heart'), names); await p.click('.voices button:has-text("Daniel")'); await p.waitForTimeout(1500); check('the chosen one reads', await p.evaluate(() => fake.voice) === 'Daniel', await p.evaluate(() => fake.voice)); check('and is named', await p.evaluate(() => app.listening.whoB.textContent.startsWith('Daniel')), await p.evaluate(() => app.listening.whoB.textContent)); check('nothing is said about the screen going off', !await p.evaluate(() => /screen goes off/.test(document.querySelector('.side, #panel, #sheet')?.textContent || document.body.innerText))); }
+if (kind === 'phone') check('Deus\'s voices are offered, and that of the phone', names.includes('Hadley') && names.includes('This iPhone\u2019s voice') && !names.includes('Daniel') && !names.includes('Heart'), names);
+if (kind === 'poor') { check('the phone\'s voices are there to choose from, without the silly ones', names.includes('Daniel') && names.includes('Samantha') && !names.includes('Bells') && !names.includes('Heart'), names); await p.click('.voices button:has-text("Daniel")'); await p.waitForTimeout(1500); check('the chosen one reads', await p.evaluate(() => fake.voice) === 'Daniel', await p.evaluate(() => fake.voice)); check('and is named', await p.evaluate(() => app.listening.whoB.textContent.startsWith('Daniel')), await p.evaluate(() => app.listening.whoB.textContent)); check('nothing is said about the screen going off', !await p.evaluate(() => /screen goes off/.test(document.querySelector('.side, #panel, #sheet')?.textContent || document.body.innerText))); }
 await p.evaluate(() => { app.leave(); }); await p.waitForTimeout(300); check('it stops with the book', !await p.evaluate(() => speechSynthesis.speaking)); check('no problems', !p.problems.length, p.problems.slice(0, 6));
 console.log(`${kind}: ${right} right, ${wrong} wrong`); await b.close(); process.exit(wrong ? 1 : 0);

@@ -6,7 +6,7 @@ import { Zip } from './zip.js';
 import { Sha1 } from './sha1.js';
 import { Speech, deviceVoices } from './speech.js';
 import { LiveVoice } from './live.js';
-import { talkFor, APPLE, DEVICE, HELD, WEBKIT } from './device.js';
+import { talkFor, APPLE, DEVICE, HELD, LIGHT, WEBKIT } from './device.js';
 
 const tell = ev => window.deus.on(ev);
 const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
@@ -32,7 +32,7 @@ export class Alone {
     n.guide = await fetch(new URL(HELD ? '../guide-phone.epub' : '../guide.epub', import.meta.url)).then(r => r.arrayBuffer()).catch(() => null);
     n.speech = new Speech(tell);
     n.line = Promise.resolve();
-    n.talk = talkFor();
+    n.talk = talkFor(n.speech.state !== 'no');
     fetch(new URL('./icon-512.png', import.meta.url)).then(r => r.blob()).then(b => { n.picture = URL.createObjectURL(b); }).catch(() => {}); // for the lock screen, which can't ask for it by itself
     store.sweep().catch(() => {});
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // books are not something to be tidied away
@@ -231,6 +231,9 @@ export class Alone {
   hush() { this.speech.hush(); }
   warm() { this.speech.warm(); }
   speaks(id, lang) { this.speech.speaks(lang).then(ok => tell({ type: 'voice', id, ok, reason: '' })); }
+  /** Whether Deus's own voices are the light ones, and how much there is to fetch, in millions of bytes. */
+  get light() { return LIGHT; }
+  get voiceSize() { return LIGHT ? 75 : 90; }
   /** Deus's own voices: 'here', 'away' when they have to be fetched first, 'no' when this device can't run them. */
   get voices() { return this.speech.state; }
   fetchVoices(news) { return this.speech.fetch(news); }
