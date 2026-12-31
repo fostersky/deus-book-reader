@@ -7,8 +7,12 @@ export const APPLE = DEVICE === 'iPhone' || DEVICE === 'iPad';
 export const HELD = APPLE || DEVICE === 'Android'; // used with fingers
 /** In a window of its own: from the Home Screen, installed on a computer, or the program for computers. */
 export const PROGRAM = /Electron/.test(ua);
-/** Where Deus's voices have to be light: on a phone, and in Safari, which gives a page one processor core and no more. */
-export const LIGHT = (HELD || WEBKIT) && !PROGRAM;
+/**
+ * Where Deus's voices have to be light: on a phone, and in Safari, which gives a page one processor core and no more. A
+ * computer that the others are too much for can have them too, by opening the page once with ?voices=light behind its address.
+ */
+const asked = () => { try { const m = /[?&]voices=(\w+)/.exec(location.search); if (m && m[1] === 'light') localStorage.deusLight = '1'; else if (m) delete localStorage.deusLight; return !!localStorage.deusLight; } catch { return false; } };
+export const LIGHT = !PROGRAM && (HELD || WEBKIT || asked());
 export const OWN_WINDOW = PROGRAM || navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: window-controls-overlay)').matches;
 
 /** @param own whether Deus's own voices can speak here */
